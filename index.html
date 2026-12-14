@@ -193,7 +193,7 @@ return `<div class="card"><div class="mut">Root note</div><div class="row">${N.m
 function pProg(){const vs=chain(),n=vs.length,i=S.step;let tr='';
 if(n>1){const v=vs[i],nx=vs[(i+1)%n],st=v.ns.filter(m=>nx.ns.includes(m)),lv=v.ns.filter(m=>!nx.ns.includes(m)),ar=nx.ns.filter(m=>!v.ns.includes(m)),fi=m=>v.f[v.ns.indexOf(m)];
 tr=`<div class="card"><p class="ok"><b>⚓ Stay put:</b> ${st.length?st.map(m=>`finger ${fi(m)} on ${N[m%12]}`).join(', '):'nothing, shift the hand'}</p><p><b>➜ Move:</b> ${lv.length?lv.map((m,j)=>`finger ${fi(m)} ${N[m%12]}→${ar[j]!=null?N[ar[j]%12]:'lift'}`).join(', '):'nothing'}${ar.length>lv.length?', add '+ar.slice(lv.length).map(m=>N[m%12]).join(', '):''}</p><div class="mut">Gold outline = stays. Dashed = where fingers go next.</div></div>`}
-return `<div class="card"><div class="mut">Presets</div><div class="row">${PRE.map((p,j)=>`<button data-a="pre${j}">${p[0]}</button>`).join('')}</div>
+return `<div class="card"><div class="mut">Presets</div><div class="row">${PRE.map((p,j)=>`<button class="${S.prog.length==p[1].length&&S.prog.every((c,k)=>c.off==p[1][k][0]&&c.type==p[1][k][1])?'on':''}" data-a="pre${j}">${p[0]}</button>`).join('')}</div>
 <div class="row">${S.prog.map((c,j)=>`<button class="${j==i?'on':''}" data-a="go${j}">${nm(c,vs[j])}</button>`).join('')||'<span class="mut">Empty. Add chords below.</span>'}</div>
 <div class="row"><button data-a="prev">◀ Back</button><button data-a="next">Next ▶</button><button data-a="hear">🔊 Hear</button></div></div>${tr}
 <div class="card"><div class="mut">Build your own: tap a numeral to add a chord</div><div class="row">${DEG.map((d,j)=>`<button data-a="add${j}" title="Add chord">${d[2]}<br><small>${N[(S.key+d[0])%12]}</small></button>`).join('')}</div>
