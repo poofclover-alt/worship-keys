@@ -81,10 +81,12 @@ label{font-size:14px;color:var(--mut)}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){.sn-chip.busy i{animation:none}}
 @media(max-width:600px){h1{font-size:17px}}
+header{padding:6px 0}#cur{font-size:20px;padding:2px}#hint{padding:8px;font-size:14px}#opts{margin:8px 0}#tips .card{margin:8px 0;padding:10px}#tips p{margin:4px 0}
+@media(max-height:820px){button,select{min-height:40px}.kb{height:140px}.wk{height:140px}.bk{height:86px}}
 </style></head><body>
 <header><h1>🎹 Worship Keys</h1><button data-a="sn_fs" title="Full screen" aria-label="Full screen" style="margin-left:auto">⛶</button><div class="kr"><button data-a="tr" data-v="-1" title="Transpose down 1 semitone">▼</button><select id="ks" title="Choose your key"></select><button data-a="tr" data-v="1" title="Transpose up 1 semitone">▲</button></div></header>
 <div id="hint"></div><div id="cur"></div>
-<div class="kbw" id="kbw"><div class="kb" id="kb"></div></div>
+<div class="kbw" id="kbw"><div class="kb" id="kb"></div></div><div id="tips"></div>
 <div id="opts"></div><nav id="tabs"></nav><main id="panel"></main><div id="stage" hidden></div>
 <script>
 const $=id=>document.getElementById(id),avg=a=>a.reduce((s,x)=>s+x,0)/a.length;
@@ -193,9 +195,9 @@ return `<div class="card"><div class="mut">Root note</div><div class="row">${N.m
 function pProg(){const vs=chain(),n=vs.length,i=S.step;let tr='';
 if(n>1){const v=vs[i],nx=vs[(i+1)%n],st=v.ns.filter(m=>nx.ns.includes(m)),lv=v.ns.filter(m=>!nx.ns.includes(m)),ar=nx.ns.filter(m=>!v.ns.includes(m)),fi=m=>v.f[v.ns.indexOf(m)];
 tr=`<div class="card"><p class="ok"><b>⚓ Stay put:</b> ${st.length?st.map(m=>`finger ${fi(m)} on ${N[m%12]}`).join(', '):'nothing, shift the hand'}</p><p><b>➜ Move:</b> ${lv.length?lv.map((m,j)=>`finger ${fi(m)} ${N[m%12]}→${ar[j]!=null?N[ar[j]%12]:'lift'}`).join(', '):'nothing'}${ar.length>lv.length?', add '+ar.slice(lv.length).map(m=>N[m%12]).join(', '):''}</p><div class="mut">Gold outline = stays. Dashed = where fingers go next.</div></div>`}
-return `<div class="card"><div class="mut">Presets</div><div class="row">${PRE.map((p,j)=>`<button class="${S.prog.length==p[1].length&&S.prog.every((c,k)=>c.off==p[1][k][0]&&c.type==p[1][k][1])?'on':''}" data-a="pre${j}">${p[0]}</button>`).join('')}</div>
+S.trh=tr;return `<div class="card"><div class="mut">Presets</div><div class="row">${PRE.map((p,j)=>`<button class="${S.prog.length==p[1].length&&S.prog.every((c,k)=>c.off==p[1][k][0]&&c.type==p[1][k][1])?'on':''}" data-a="pre${j}">${p[0]}</button>`).join('')}</div>
 <div class="row">${S.prog.map((c,j)=>`<button class="${j==i?'on':''}" data-a="go${j}">${nm(c,vs[j])}</button>`).join('')||'<span class="mut">Empty. Add chords below.</span>'}</div>
-<div class="row"><button data-a="prev">◀ Back</button><button data-a="next">Next ▶</button><button data-a="hear">🔊 Hear</button></div></div>${tr}
+<div class="row"><button data-a="prev">◀ Back</button><button data-a="next">Next ▶</button><button data-a="hear">🔊 Hear</button></div></div>
 <div class="card"><div class="mut">Build your own: tap a numeral to add a chord</div><div class="row">${DEG.map((d,j)=>`<button data-a="add${j}" title="Add chord">${d[2]}<br><small>${N[(S.key+d[0])%12]}</small></button>`).join('')}</div>
 <div class="row">${[['auto','Normal'],['7','7th'],['sus2','Sus2'],['sus4','Sus4']].map(x=>tg('v_'+x[0],S.vr==x[0],x[1],'Chord flavour')).join('')}<button data-a="rm">Remove last</button><button data-a="clr">Clear</button></div></div>`}
 function pRhythm(){const n=BEATS();return `<div class="card"><div class="row"><button data-a="bm" data-v="-5">−</button><b id="bv" style="min-width:90px;text-align:center">${S.bpm} BPM</b><button data-a="bm" data-v="5">+</button><button data-a="tap">Tap</button><select id="ts" title="Time signature">${['4/4','3/4','6/8'].map(x=>`<option ${x==S.ts?'selected':''}>${x}</option>`).join('')}</select></div>
@@ -239,7 +241,7 @@ function ui(){$('ks').value=S.key;$('cur').textContent=curTxt();
 $('hint').style.display=S.hint?'block':'none';$('hint').innerHTML='👋 <b>Start here:</b> 1) pick a key above 2) pick a chord or progression 3) copy the numbers on the keys. <span style="color:var(--rh)"><b>Blue R</b></span> = right hand, <span style="color:var(--lh)"><b>Orange L</b></span> = left hand. <button data-a="hint" style="min-height:32px">Got it</button>';
 $('opts').innerHTML=tg('ov',S.ov,'Scale numbers','Show scale degrees on the keys')+(S.ov?`<button data-a="ovm">${{d:'1–7',n:'A–G',b:'Both'}[S.ovm]}</button>`:'')+tg('split',S.split,'Split keys','Left of the divider = bass, right = chords')+tg('lights',S.lights,'MIDI lights','Light up keys as you play your keyboard')+(S.lights?tg('wait',S.wait,'Wait for me','Move to the next chord when you play this one'):'')+'<button data-a="sl" title="Scroll to left hand (orange)">◀ Left hand</button><button data-a="sr" title="Scroll to right hand (blue)">Right hand ▶</button><button data-a="midi" title="Connect your USB keyboard">🎹 Connect keyboard</button><span class="mut">'+S.mm+'</span>';
 $('tabs').innerHTML=[['chords','Chords'],['prog','Practice'],['set','Setlist'],['snd','Sounds'],['rhythm','Rhythm'],['pad','Pad']].map(t=>tg('t_'+t[0],S.tab==t[0],t[1],'')).join('');
-$('panel').innerHTML={chords:pChords,prog:pProg,set:pSet,rhythm:pRhythm,pad:pPad,snd:()=>window.pSnd?window.pSnd():'<div class="card">Sounds could not load. Reload the page.</div>'}[S.tab]();kbUpdate()}
+S.trh='';$('panel').innerHTML={chords:pChords,prog:pProg,set:pSet,rhythm:pRhythm,pad:pPad,snd:()=>window.pSnd?window.pSnd():'<div class="card">Sounds could not load. Reload the page.</div>'}[S.tab]();$('tips').innerHTML=S.tab=='prog'?(S.trh||''):'';kbUpdate()}
 function act(a,b){let m;
 if(a=='tr'){S.key=(S.key+ +b+12)%12;S.pk=S.key;padKey()}
 else if(a=='hint')S.hint=false;
