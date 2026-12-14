@@ -60,6 +60,7 @@
       var st = document.getElementById('stage');
       if (st && !st.hidden && typeof draw === 'function') draw();
       if (typeof S !== 'undefined' && S.tab === 'snd' && typeof ui === 'function') ui();
+      perfDraw();
     } catch (e) {}
   }
   function setStatus(s, m) { SN.status = s; SN.msg = m || ''; refresh(); }
@@ -183,7 +184,7 @@
   }
 
   /* ---------- playing ---------- */
-  var MACT = [['scn', 'Next scene'], ['scp', 'Previous scene'], ['chn', 'Next chord'], ['chp', 'Previous chord'], ['pad', 'Pad on/off'], ['pan', 'Panic'], ['mut', 'Mute phone']];
+  var MACT = [['ptn', 'Next patch'], ['ptp', 'Previous patch'], ['scn', 'Next scene'], ['scp', 'Previous scene'], ['chn', 'Next chord'], ['chp', 'Previous chord'], ['pad', 'Pad on/off'], ['pan', 'Panic'], ['mut', 'Mute phone']];
   var lastCC = {};
   function mname(m) { return m ? (m.t === 'cc' ? 'Pedal/button CC ' + m.n : 'Program ' + (m.n + 1)) : 'not set'; }
   function monitor(d) {
@@ -200,7 +201,9 @@
   }
   function runAct(k) {
     var g = songNow(), stg = document.getElementById('stage'), live = stg && !stg.hidden;
-    if (k === 'scn' || k === 'scp') {
+    if (k === 'ptn') { patStep(1); }
+    else if (k === 'ptp') { patStep(-1); }
+    else if (k === 'scn' || k === 'scp') {
       if (g && g.sc && g.sc.length) {
         var cur = (SN.scFor === g) ? SN.scn : -1, i = k === 'scn' ? cur + 1 : cur - 1;
         if (i >= 0 && i < g.sc.length) goScene(g, i, true);
@@ -237,7 +240,9 @@
     else if (st === 176) {
       if (n === 64 || n === 66 || n === 67 || n === 1) { SN.synth.controllerChange(0, n, v); SN.synth.controllerChange(1, n, v); }
     } else if (st === 192) {
-      var gp = songNow(); if (gp && gp.sc && gp.sc[n]) { goScene(gp, n, true); refresh(); }
+      var gp = songNow();
+      if (SN.perf && SN.pat[n]) goPatch(n);
+      else if (gp && gp.sc && gp.sc[n]) { goScene(gp, n, true); refresh(); }
     } else if (st === 224) {
       var val = (d[2] << 7) | d[1]; SN.synth.pitchWheel(0, val); SN.synth.pitchWheel(1, val);
     }
@@ -361,6 +366,65 @@
     return h + '</div>';
   };
 
+  /* ---------- patch list + Perform screen ---------- */
+  SN.pat = []; SN.pcur = -1; SN.perf = false;
+  try { var pj = JSON.parse(localStorage.getItem('wk_patches') || 'null'); if (pj) { SN.pat = pj.list || []; SN.pcur = typeof pj.cur === 'number' ? pj.cur : -1; } } catch (e) {}
+  function psave() { try { localStorage.setItem('wk_patches', JSON.stringify({ list: SN.pat, cur: SN.pcur })); } catch (e) {} }
+  function patDesc(p) { return window.snName(p.s) + (p.s.pad ? ' + pad' : ''); }
+  function goPatch(i) {
+    var p = SN.pat[i];
+    if (!p) return;
+    SN.pcur = i; psave();
+    useSnap(p.s, true);
+    if (typeof p.s.pad === 'boolean' && p.s.pad !== !!S.pad) { try { if (p.s.pad) padOn(); else padOff(); } catch (e) {} }
+    refresh();
+  }
+  function patStep(d) {
+    var i = SN.pcur + d;
+    if (SN.pat.length && i >= 0 && i < SN.pat.length) goPatch(i);
+    else if (SN.pat.length && SN.pcur < 0) goPatch(0);
+  }
+  var pfEl = null;
+  function perfEl() {
+    if (!pfEl) { pfEl = document.createElement('div'); pfEl.id = 'perf'; pfEl.hidden = true; document.body.appendChild(pfEl); }
+    return pfEl;
+  }
+  function perfDraw() {
+    var el = perfEl();
+    el.hidden = !SN.perf;
+    if (!SN.perf) return;
+    var cur = SN.pat[SN.pcur], h;
+    h = '<div class="pf-h"><button data-a="sn_pfx">\u2715 Exit</button><button data-a="sn_fs">' + (isFs() ? 'Exit full screen' : 'Full screen') + '</button>' +
+      '<button data-a="sn_pad" class="' + (S.pad ? 'on' : '') + '">' + (S.pad ? 'Pad on' : 'Pad off') + '</button>' +
+      '<button data-a="sn_panic">Panic</button><button data-a="sn_phoneoff" class="' + (PO ? 'on' : '') + '">' + (PO ? 'Phone muted' : 'Mute phone') + '</button></div>';
+    h += '<div class="pf-st">' + esc(SN.fsMsg || healthTxt()) + '</div>';
+    h += '<div class="pf-now"><div class="pf-n">' + (cur ? esc(cur.n) : 'No patch chosen') + '</div><div class="pf-d">' + (cur ? esc(patDesc(cur)) : 'Pick a patch below') + '</div></div>';
+    if (SN.pat.length) {
+      h += '<div class="pf-list">' + SN.pat.map(function (p, i) {
+        return '<button class="pf-b ' + (i === SN.pcur ? 'on' : '') + '" data-a="sn_pg" data-v="' + i + '"><span>' + (i + 1) + '. ' + esc(p.n) + '</span><small>' + esc(patDesc(p)) + '</small></button>';
+      }).join('') + '</div>';
+    } else h += '<p class="mut" style="padding:0 4px;flex:1">No patches yet. Go to the Sounds tab, set a sound, name it and tap Save current sound.</p>';
+    h += '<div class="pf-f"><button data-a="sn_pp">\u25C0 Prev</button><button class="on" data-a="sn_pn">Next \u25B6</button></div>';
+    el.innerHTML = h;
+    var a = el.querySelector('.pf-b.on');
+    if (a && a.scrollIntoView) a.scrollIntoView({ block: 'nearest' });
+  }
+  (function () {
+    var st = document.createElement('style');
+    st.textContent = '#perf{position:fixed;inset:0;z-index:60;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;padding:env(safe-area-inset-top,0px) 12px env(safe-area-inset-bottom,0px);box-sizing:border-box;max-width:900px;margin:auto}' +
+      '#perf[hidden]{display:none}.pf-h{display:flex;flex-wrap:wrap;gap:8px;padding:10px 0}.pf-st{font-size:12px;color:var(--mut)}' +
+      '.pf-now{text-align:center;padding:12px 0}.pf-n{font-size:min(9vw,56px);font-weight:800;line-height:1.05}.pf-d{color:var(--mut);margin-top:6px}' +
+      '.pf-list{flex:1;overflow:auto;display:flex;flex-direction:column;gap:8px;padding-bottom:8px}' +
+      '.pf-b{min-height:64px;text-align:left;font-size:20px;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:6px 14px;flex:none}.pf-b small{font-size:13px;opacity:.85}' +
+      '.pf-f{display:flex;gap:10px;padding:10px 0 16px}.pf-f button{flex:1;min-height:72px;font-size:22px}';
+    document.head.appendChild(st);
+  })();
+  document.addEventListener('keydown', function (e) {
+    if (!SN.perf || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+    if (['ArrowRight', 'PageDown', ' '].indexOf(e.key) >= 0) { e.preventDefault(); patStep(1); }
+    else if (['ArrowLeft', 'PageUp'].indexOf(e.key) >= 0) { e.preventDefault(); patStep(-1); }
+  });
+
   /* ---------- songs ---------- */
   function snap() { return JSON.parse(JSON.stringify({ mode: SN.cfg.mode, a: SN.cfg.a, b: SN.cfg.b, va: SN.cfg.va, vb: SN.cfg.vb, split: SN.cfg.split })); }
   window.snUse = function (g) {
@@ -472,12 +536,26 @@
         '<p class="mut">' + msg + ' This is the phone\'s estimate. It leaves out the USB cable, and Bluetooth speakers or earbuds add more.</p>' +
         '<div class="row"><button data-a="sn_test">Play a test chord</button><button data-a="sn_lat">Measure again</button></div></div>';
     }
+    h += '<div class="card"><div class="row" style="justify-content:space-between"><b>My patches</b><button class="on" data-a="sn_perf">Perform</button></div>' +
+      '<p class="mut">Set a sound above, name it, and save it here. <b>Perform</b> shows your patches as big buttons with Next and Prev, like MainStage.</p>';
+    SN.pat.forEach(function (p, i) {
+      h += '<div class="row" style="justify-content:space-between"><span>' + (i === SN.pcur ? '\u25B6 ' : '') + '<b>' + esc(p.n) + '</b><br><small class="mut">' + esc(patDesc(p)) + '</small></span>' +
+        '<span class="row"><button data-a="sn_pg" data-v="' + i + '">Use</button><button data-a="sn_patup" data-v="' + i + '" aria-label="Move up">\u2191</button><button data-a="sn_patdn" data-v="' + i + '" aria-label="Move down">\u2193</button>' +
+        '<button data-a="sn_patupd" data-v="' + i + '">Update</button><button data-a="sn_patdel" data-v="' + i + '">Delete</button></span></div>';
+    });
+    h += '<div class="row"><input type="text" id="snPn" placeholder="Patch name, e.g. Soft pad" maxlength="30"><button data-a="sn_patsave">Save current sound</button></div></div>';
     return h;
   };
   window.snAct = function (a, b) {
     if (a === 'sn_pick') { document.getElementById('snF').click(); return; }
     if (a === 'sn_panic') { panic(); return; }
     if (a === 'sn_fs') { toggleFs(); return; }
+    if (a === 'sn_perf') { SN.perf = true; perfDraw(); return; }
+    if (a === 'sn_pfx') { SN.perf = false; perfDraw(); return; }
+    if (a === 'sn_pn') { patStep(1); return; }
+    if (a === 'sn_pp') { patStep(-1); return; }
+    if (a === 'sn_pg') { goPatch(+b); return; }
+    if (a === 'sn_pad') { try { if (S.pad) padOff(); else padOn(); } catch (e) {} perfDraw(); return; }
     if (a === 'sn_check') { soundcheck(); return; }
     if (a === 'sn_phoneoff') { phoneOff(); refresh(); return; }
     if (a === 'sn_load') { loadSaved(); return; }
@@ -488,6 +566,18 @@
     else if (a === 'sn_learn') { SN.learn = !SN.learn; }
     else if (a === 'sn_ml') { SN.mlearn = SN.mlearn === b ? null : b; }
     else if (a === 'sn_mc') { delete SN.map[b]; msave(); }
+    else if (a === 'sn_patsave') {
+      if (SN.pat.length < 24) {
+        var inp = document.getElementById('snPn'), nm = (inp && inp.value.trim()) || ('Patch ' + (SN.pat.length + 1));
+        SN.pat.push({ n: nm.slice(0, 30), s: snap2() }); SN.pcur = SN.pat.length - 1; psave();
+      }
+    }
+    else if (a === 'sn_patupd') { if (SN.pat[+b]) { SN.pat[+b].s = snap2(); psave(); } }
+    else if (a === 'sn_patdel') { if (SN.pat[+b]) { SN.pat.splice(+b, 1); if (SN.pcur >= SN.pat.length) SN.pcur = SN.pat.length - 1; psave(); } }
+    else if (a === 'sn_patup' || a === 'sn_patdn') {
+      var i0 = +b, i1 = a === 'sn_patup' ? i0 - 1 : i0 + 1;
+      if (SN.pat[i0] && SN.pat[i1]) { var t0 = SN.pat[i0]; SN.pat[i0] = SN.pat[i1]; SN.pat[i1] = t0; if (SN.pcur === i0) SN.pcur = i1; else if (SN.pcur === i1) SN.pcur = i0; psave(); }
+    }
     else if (a === 'sn_sc') { goScene(songNow(), +b, true); }
     else if (a === 'sn_addsc') {
       var gg = songNow();
