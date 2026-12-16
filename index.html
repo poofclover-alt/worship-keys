@@ -222,7 +222,7 @@ const NS=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 function tp(c,sh,k){const N2=[7,2,9,4,11,6].includes(k)?NS:N,m=c.match(/^([A-G][b#]?)([^\/]*)(?:\/([A-G][b#]?))?$/);if(!m||PC[m[1]]==null)return c;return N2[(PC[m[1]]+sh+120)%12]+m[2]+(m[3]&&PC[m[3]]!=null?'/'+N2[(PC[m[3]]+sh+120)%12]:'')}
 const ql=q=>q==''?'maj':(q=='m'||q=='min')?'min':q=='7'?'dom7':(q=='maj7'||q=='M7')?'maj7':q=='m7'?'min7':q=='sus2'?'sus2':(q=='sus4'||q=='sus')?'sus4':q=='dim'?'dim':(q[0]=='m'&&q[1]!='a')?'min':'maj';
 function pSet(){const g=SG[S.si]||SG[0],kk=v=>N.map((n,i)=>`<option value="${i}"${i==v?' selected':''}>${n}</option>`).join('');
-return `<div class="card"><div class="row">${SG.map((s,i)=>`<button class="${i==S.si?'on':''}" data-a="sg${i}">${i+1}. ${esc(s.t||'Song')}</button>`).join('')}<button data-a="sadd">+ Add song</button></div></div>
+return `<div class="card"><div class="row">${SG.map((s,i)=>`<button class="${i==S.si?'on':''}" data-a="sg${i}">${i+1}. ${esc(s.t||'Song')}</button>`).join('')}<button data-a="sadd">+ Add song</button></div></div>${window.snReady?window.snReady():''}
 <div class="card"><input type="text" id="sT" value="${esc(g.t)}" placeholder="Song title">
 <div class="row"><label>Original key<br><select id="sO">${kk(g.o)}</select></label><label>Singer's key<br><select id="sK">${kk(g.k)}</select></label><label>BPM<br><input type="number" id="sB" value="${g.bpm||''}" style="width:80px"></label></div>
 <textarea id="sC" rows="3" placeholder="Chords, e.g. C G Am7 F/A">${esc(g.ch)}</textarea>

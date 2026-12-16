@@ -12,9 +12,9 @@
   var SN = {
     status: 'idle', msg: '', name: '', size: 0, presets: [], meta: null, saveFail: false,
     synth: null, bus: null, pan: null, mod: null, held: new Map(), learn: false,
-    cfg: { init: false, on: true, mode: 'single', a: null, b: null, c: null, d: null, va: 0.9, vb: 0.7, vc: 0.6, vd: 0.6, vm: 0.9, split: 60, mu: [0, 0, 0, 0], so: [0, 0, 0, 0], pn: [0, 0, 0, 0] }
+    cfg: { init: false, on: true, mode: 'single', a: null, b: null, c: null, d: null, va: 0.9, vb: 0.7, vc: 0.6, vd: 0.6, vm: 0.9, split: 60, mu: [0, 0, 0, 0], so: [0, 0, 0, 0], pn: [0, 0, 0, 0], oc: [0, 0, 0, 0] }
   };
-  SN.map = {}; SN.mlearn = null;
+  SN.map = {}; SN.mlearn = null; SN.hs = {};
   window.SNdbg = SN;
   try { var mm = JSON.parse(localStorage.getItem('wk_map') || 'null'); if (mm) SN.map = mm; } catch (e) {}
   function msave() { try { localStorage.setItem('wk_map', JSON.stringify(SN.map)); } catch (e) {} }
@@ -73,9 +73,9 @@
     SN.synth.programChange(ch, p.p);
   }
   function releaseHeld() {
-    if (!SN.synth) { SN.held.clear(); return; }
-    SN.held.forEach(function (chs, n) { chs.forEach(function (ch) { SN.synth.noteOff(ch, n); }); });
-    SN.held.clear();
+    if (!SN.synth) { SN.held.clear(); SN.hs = {}; return; }
+    SN.held.forEach(function (chs, n) { chs.forEach(function (ch) { off(ch, n); }); });
+    SN.held.clear(); SN.hs = {};
   }
   function apply() {
     if (!SN.synth || SN.status !== 'ready') return;
@@ -106,7 +106,7 @@
     if (!SN.synth) return;
     SN.held.forEach(function (chs, n) {
       var keep = [];
-      chs.forEach(function (ch) { if (allowed(ch)) keep.push(ch); else SN.synth.noteOff(ch, n); });
+      chs.forEach(function (ch) { if (allowed(ch)) keep.push(ch); else off(ch, n); });
       if (keep.length) SN.held.set(n, keep); else SN.held['delete'](n);
     });
   }
@@ -125,13 +125,22 @@
     var chs = route(n);
     if (!chs.length) return;
     var h = SN.held.get(n) || [];
-    chs.forEach(function (ch) { SN.synth.noteOn(ch, n, v); if (h.indexOf(ch) < 0) h.push(ch); });
+    chs.forEach(function (ch) {
+      var nn = Math.max(0, Math.min(127, n + 12 * ((SN.cfg.oc && SN.cfg.oc[ch]) || 0)));
+      SN.hs[ch + ':' + n] = nn; SN.synth.noteOn(ch, nn, v); if (h.indexOf(ch) < 0) h.push(ch);
+    });
     SN.held.set(n, h);
+  }
+  /* release the note that was really started on this channel (it may have been shifted by octaves) */
+  function off(ch, n) {
+    var k = ch + ':' + n, nn = SN.hs[k];
+    delete SN.hs[k];
+    SN.synth.noteOff(ch, nn == null ? n : nn);
   }
   function stopNote(n) {
     var h = SN.held.get(n);
     if (!h) return;
-    h.forEach(function (ch) { SN.synth.noteOff(ch, n); });
+    h.forEach(function (ch) { off(ch, n); });
     SN.held['delete'](n);
   }
 
@@ -360,7 +369,7 @@
     c.mode = s.mode; c.va = s.va; c.vb = s.vb; c.split = s.split;
     c.vc = s.vc == null ? 0.6 : s.vc; c.vd = s.vd == null ? 0.6 : s.vd;
     SLOT.forEach(function (k) { c[k] = ok ? ref(find(s[k])) : (s[k] || null); });
-    c.mu = (s.mu || [0, 0, 0, 0]).slice(0, 4); c.so = (s.so || [0, 0, 0, 0]).slice(0, 4); c.pn = (s.pn || [0, 0, 0, 0]).slice(0, 4);
+    c.oc = (s.oc || [0, 0, 0, 0]).slice(0, 4); c.mu = (s.mu || [0, 0, 0, 0]).slice(0, 4); c.so = (s.so || [0, 0, 0, 0]).slice(0, 4); c.pn = (s.pn || [0, 0, 0, 0]).slice(0, 4);
   }
   function useSnap(s, keep) {
     loadSnap(s);
@@ -498,7 +507,7 @@
   });
 
   /* ---------- songs ---------- */
-  function snap() { var c = SN.cfg; return JSON.parse(JSON.stringify({ mode: c.mode, a: c.a, b: c.b, c: c.c, d: c.d, va: c.va, vb: c.vb, vc: c.vc, vd: c.vd, split: c.split, mu: c.mu, so: c.so, pn: c.pn })); }
+  function snap() { var c = SN.cfg; return JSON.parse(JSON.stringify({ mode: c.mode, a: c.a, b: c.b, c: c.c, d: c.d, va: c.va, vb: c.vb, vc: c.vc, vd: c.vd, split: c.split, mu: c.mu, so: c.so, pn: c.pn, oc: c.oc })); }
   window.snUse = function (g) {
     if (g && g.sc && g.sc.length) { goScene(g, 0, !!SN.keep, true); refresh(); return; }
     if (!g || !g.sn) return;
@@ -567,7 +576,8 @@
         h += '<select id="snS_' + k + '" aria-label="' + slotName(i) + ' patch">' + optsFor(k) + '</select>' +
           '<label class="mut" for="snV_' + k + '">Volume</label><input type="range" id="snV_' + k + '" min="0" max="1" step=".01" value="' + (c['v' + k] == null ? 0.6 : c['v' + k]) + '">';
       }
-      h += '<label class="mut" for="snP_' + k + '">Pan: ' + (c.pn[i] < -0.05 ? 'left' : c.pn[i] > 0.05 ? 'right' : 'center') + '</label>' +
+      h += '<div class="row" style="justify-content:space-between;margin-top:6px"><span class="mut">Octave</span><span class="row" style="gap:6px"><button data-a="sn_oc" data-v="' + i + ',-1" aria-label="Octave down">\u2212</button><b style="min-width:34px;text-align:center">' + ((c.oc[i] || 0) > 0 ? '+' : '') + (c.oc[i] || 0) + '</b><button data-a="sn_oc" data-v="' + i + ',1" aria-label="Octave up">+</button></span></div>' +
+        '<label class="mut" for="snP_' + k + '">Pan: ' + (c.pn[i] < -0.05 ? 'left' : c.pn[i] > 0.05 ? 'right' : 'center') + '</label>' +
         '<input type="range" id="snP_' + k + '" min="-1" max="1" step=".05" value="' + (c.pn[i] || 0) + '"></div>';
     });
     return h + '</div>';
@@ -668,6 +678,7 @@
     if (a === 'sn_mode') { SN.cfg.mode = b; csave(); apply(); }
     else if (a === 'sn_mu') { SN.cfg.mu[+b] = SN.cfg.mu[+b] ? 0 : 1; csave(); pruneHeld(); }
     else if (a === 'sn_so') { SN.cfg.so[+b] = SN.cfg.so[+b] ? 0 : 1; csave(); pruneHeld(); }
+    else if (a === 'sn_oc') { var q = String(b).split(','), ix = +q[0]; SN.cfg.oc[ix] = Math.max(-2, Math.min(2, (SN.cfg.oc[ix] || 0) + (+q[1]))); csave(); releaseHeld(); }
     else if (a === 'sn_bks') { bkSave(); return; }
     else if (a === 'sn_bkh') { bkShare(); return; }
     else if (a === 'sn_bkr') { bkf.click(); return; }
@@ -800,6 +811,41 @@
   document.addEventListener('change', function (e) {
     if (e.target.id === 'snBk') { var f = e.target.files && e.target.files[0]; if (f) bkRead(f); e.target.value = ''; }
   });
+
+
+  /* ---------- ready check (Setlist tab) ---------- */
+  var PCN = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+  window.snReady = function () {
+    var bad = [], note = [], uses = false, i, j;
+    var songs = (typeof SG !== 'undefined' && SG) || [];
+    songs.forEach(function (g) {
+      var t = g.t || 'Song', list = (g.sc && g.sc.length) ? g.sc : (g.sn ? [{ n: '', s: g.sn }] : []);
+      list.forEach(function (sc) {
+        var s = sc.s || {}, where = t + (sc.n ? ' · ' + sc.n : '');
+        ['a', 'b', 'c', 'd'].forEach(function (k) {
+          if (!s[k]) return;
+          if (s.mode === 'single' && k === 'b') return;
+          uses = true;
+          if (SN.status === 'ready' && !find(s[k])) bad.push(where + ': sound "' + s[k].n + '" is not in the loaded SoundFont');
+        });
+      });
+    });
+    if (uses && SN.status !== 'ready') bad.unshift('Your songs use phone sounds, but no SoundFont is loaded (Sounds tab).');
+    if (typeof S !== 'undefined' && S.ps === 'loop') {
+      var miss = {};
+      songs.forEach(function (g) {
+        var k = g.k; if (k == null || (window.LP && LP.has(k))) return;
+        (miss[k] = miss[k] || []).push(g.t || 'Song');
+      });
+      Object.keys(miss).forEach(function (k) { bad.push('Pad loop missing for key ' + PCN[+k] + ' (' + miss[k].join(', ') + '). The Warm synth pad plays instead.'); });
+    }
+    if (!healthKb()) note.push('Keyboard is not connected right now.');
+    var ok = !bad.length;
+    return '<div class="card"><div class="row" style="justify-content:space-between"><b>Ready check</b><span class="sn-chip ' + (ok ? 'ok' : 'bad') + '"><i></i>' + (ok ? 'All sounds ready' : bad.length + ' to fix') + '</span></div>' +
+      (ok ? '<p class="mut">Every sound your songs use is loaded.</p>' : bad.map(function (x) { return '<p style="color:#f59e0b;margin:6px 0">' + esc(x) + '</p>'; }).join('')) +
+      note.map(function (x) { return '<p class="mut">' + esc(x) + '</p>'; }).join('') + '</div>';
+  };
+  function healthKb() { try { return !!health().keys; } catch (e) { return false; } }
 
   /* ---------- start ---------- */
   kvGet('meta').then(function (m) {
