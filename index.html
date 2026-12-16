@@ -188,7 +188,7 @@ if(st=='choir'){const k=a.createBiquadFilter();k.type='peaking';k.frequency.valu
 const mx=a.createGain();mx.connect(hd);f.connect(out);out.connect(PB);
 const lfo=a.createOscillator(),lg=a.createGain();lfo.frequency.value=.06;lg.gain.value=cut*.22;lfo.connect(lg);lg.connect(f.frequency);lfo.start(t);
 const ns=[],ex=[lfo];
-iv.forEach(s=>{const hi=s>=19,wt=st=='shimmer'?(hi?1:.5):(hi?.35:1);RC[st].forEach(([ty,dt,am])=>{const o=a.createOscillator(),g=a.createGain();o.type=ty;o.frequency.value=fq(base+s);o.detune.value=dt+Math.random()*4-2;g.gain.value=am*wt*.055;o.connect(g);g.connect(mx);o.start(t);ns.push(o)})});
+iv.forEach(s=>{const hi=s>=19,wt=st=='shimmer'?(hi?1:.5):(hi?.35:1);RC[st].forEach(([ty,dt,am])=>{const o=a.createOscillator(),g=a.createGain();o.type=ty;o.frequency.value=fq(base+s);o.detune.value=dt+Math.random()*4-2;g.gain.value=am*wt*.16;o.connect(g);g.connect(mx);o.start(t);ns.push(o)})});
 if(st=='shimmer'){const tr=a.createOscillator(),tg2=a.createGain();tr.frequency.value=.23;tg2.gain.value=.018;tr.connect(tg2);[36,31,43].forEach(s=>{const o=a.createOscillator(),g=a.createGain();o.type='sine';o.frequency.value=fq(base+s);g.gain.value=.022;tg2.connect(g.gain);o.connect(g);g.connect(mx);o.start(t);ns.push(o)});tr.start(t);ex.push(tr)}
 if(st=='choir'){const v=a.createOscillator(),vg=a.createGain();v.frequency.value=4.6;vg.gain.value=7;v.connect(vg);ns.forEach(o=>vg.connect(o.detune));v.start(t);ex.push(v)}
 return{out,f,st,os:ns.concat(ex)}}
