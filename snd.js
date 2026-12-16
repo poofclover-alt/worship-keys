@@ -184,7 +184,7 @@
   }
 
   /* ---------- playing ---------- */
-  var MACT = [['ptn', 'Next patch'], ['ptp', 'Previous patch'], ['scn', 'Next scene'], ['scp', 'Previous scene'], ['chn', 'Next chord'], ['chp', 'Previous chord'], ['pad', 'Pad on/off'], ['pan', 'Panic'], ['mut', 'Mute phone']];
+  var MACT = [['ptn', 'Next (scene, then song)'], ['ptp', 'Previous (scene, then song)'], ['scn', 'Next scene'], ['scp', 'Previous scene'], ['chn', 'Next chord'], ['chp', 'Previous chord'], ['pad', 'Pad on/off'], ['pan', 'Panic'], ['mut', 'Mute phone']];
   var lastCC = {};
   function mname(m) { return m ? (m.t === 'cc' ? 'Pedal/button CC ' + m.n : 'Program ' + (m.n + 1)) : 'not set'; }
   function monitor(d) {
@@ -241,7 +241,9 @@
       if (n === 64 || n === 66 || n === 67 || n === 1) { SN.synth.controllerChange(0, n, v); SN.synth.controllerChange(1, n, v); }
     } else if (st === 192) {
       var gp = songNow();
-      if (SN.perf && SN.pat[n]) goPatch(n);
+      var gc = SG[S.sg];
+      if (SN.perf && gc && gc.sc && gc.sc[n]) { goScene(gc, n, true); refresh(); }
+      else if (SN.perf && !(gc && gc.sc && gc.sc.length) && SN.pat[n]) goPatch(n);
       else if (gp && gp.sc && gp.sc[n]) { goScene(gp, n, true); refresh(); }
     } else if (st === 224) {
       var val = (d[2] << 7) | d[1]; SN.synth.pitchWheel(0, val); SN.synth.pitchWheel(1, val);
@@ -379,31 +381,72 @@
     if (typeof p.s.pad === 'boolean' && p.s.pad !== !!S.pad) { try { if (p.s.pad) padOn(); else padOff(); } catch (e) {} }
     refresh();
   }
-  function patStep(d) {
-    var i = SN.pcur + d;
-    if (SN.pat.length && i >= 0 && i < SN.pat.length) goPatch(i);
-    else if (SN.pat.length && SN.pcur < 0) goPatch(0);
+  function songGo(i, last) {
+    if (i < 0 || i >= SG.length) return false;
+    S.sg = i; S.ci = 0;
+    SN.keep = true;
+    try { useSong(SG[i]); } finally { SN.keep = false; }
+    var g = SG[i];
+    if (g.sc && g.sc.length) goScene(g, last ? g.sc.length - 1 : 0, true);
+    return true;
+  }
+  /* Next/Prev: step through this song's scenes, then move on to the next/previous song */
+  function perfStep(d) {
+    var g = SG[S.sg];
+    if (!g) return;
+    var n = g.sc ? g.sc.length : 0, cur = (SN.scFor === g) ? SN.scn : -1;
+    if (n) {
+      if (d > 0 && cur + 1 < n) { goScene(g, cur + 1, true); refresh(); return; }
+      if (d < 0 && cur > 0) { goScene(g, cur - 1, true); refresh(); return; }
+    }
+    songGo(S.sg + d, d < 0);
+    refresh();
+  }
+  function patStep(d) { perfStep(d); }
+  function upNext() {
+    var g = SG[S.sg], n = g && g.sc ? g.sc.length : 0, cur = (SN.scFor === g) ? SN.scn : -1;
+    if (n && cur + 1 < n) return 'Next: ' + g.sc[cur + 1].n;
+    var nx2 = SG[S.sg + 1];
+    return nx2 ? 'Next song: ' + nx2.t : 'End of the setlist';
   }
   var pfEl = null;
   function perfEl() {
-    if (!pfEl) { pfEl = document.createElement('div'); pfEl.id = 'perf'; pfEl.hidden = true; document.body.appendChild(pfEl); }
+    if (!pfEl) {
+      pfEl = document.createElement('div'); pfEl.id = 'perf'; pfEl.hidden = true; document.body.appendChild(pfEl);
+      pfEl.addEventListener('change', function (e) { if (e.target.id === 'pfSong') { songGo(+e.target.value); refresh(); } });
+      pfEl.addEventListener('input', function (e) {
+        if (e.target.id !== 'pfVol') return;
+        var v = +e.target.value; SN.cfg.vm = v; csave();
+        try { if (SN.bus) SN.bus.gain.setTargetAtTime(SN.cfg.on ? v : 0, AC.currentTime, 0.04); } catch (x) {}
+      });
+    }
     return pfEl;
   }
   function perfDraw() {
     var el = perfEl();
     el.hidden = !SN.perf;
     if (!SN.perf) return;
-    var cur = SN.pat[SN.pcur], h;
+    var g = SG[S.sg] || SG[0], sc = g.sc || [], act = (SN.scFor === g) ? SN.scn : -1, cur = sc[act], h;
     h = '<div class="pf-h"><button data-a="sn_pfx">\u2715 Exit</button><button data-a="sn_fs">' + (isFs() ? 'Exit full screen' : 'Full screen') + '</button>' +
       '<button data-a="sn_pad" class="' + (S.pad ? 'on' : '') + '">' + (S.pad ? 'Pad on' : 'Pad off') + '</button>' +
       '<button data-a="sn_panic">Panic</button><button data-a="sn_phoneoff" class="' + (PO ? 'on' : '') + '">' + (PO ? 'Phone muted' : 'Mute phone') + '</button></div>';
     h += '<div class="pf-st">' + esc(SN.fsMsg || healthTxt()) + '</div>';
-    h += '<div class="pf-now"><div class="pf-n">' + (cur ? esc(cur.n) : 'No patch chosen') + '</div><div class="pf-d">' + (cur ? esc(patDesc(cur)) : 'Pick a patch below') + '</div></div>';
-    if (SN.pat.length) {
+    h += '<div class="pf-sg"><button data-a="sn_sp" aria-label="Previous song">\u25C0</button><select id="pfSong" aria-label="Song">' +
+      SG.map(function (x, i) { return '<option value="' + i + '"' + (i === S.sg ? ' selected' : '') + '>' + (i + 1) + '. ' + esc(x.t || 'Untitled') + '</option>'; }).join('') +
+      '</select><button data-a="sn_sn" aria-label="Next song">\u25B6</button></div>';
+    h += '<div class="pf-st">' + esc(N[g.k] || '') + ' \u00B7 ' + esc(String(g.bpm || '')) + ' BPM \u00B7 ' + esc(upNext()) + '</div>';
+    h += '<div class="pf-now"><div class="pf-n">' + esc(cur ? cur.n : (g.t || 'Song')) + '</div><div class="pf-d">' +
+      esc(cur ? window.snName(cur.s) + (cur.s.pad ? ' + pad' : '') : 'No scenes for this song. Add them in the Setlist tab.') + '</div></div>';
+    if (sc.length) {
+      h += '<div class="pf-list">' + sc.map(function (x, i) {
+        return '<button class="pf-b ' + (i === act ? 'on' : '') + '" data-a="sn_sg" data-v="' + i + '"><span>' + (i + 1) + '. ' + esc(x.n) + '</span><small>' + esc(window.snName(x.s)) + (x.s.pad ? ' + pad' : '') + '</small></button>';
+      }).join('') + '</div>';
+    } else if (SN.pat.length) {
       h += '<div class="pf-list">' + SN.pat.map(function (p, i) {
         return '<button class="pf-b ' + (i === SN.pcur ? 'on' : '') + '" data-a="sn_pg" data-v="' + i + '"><span>' + (i + 1) + '. ' + esc(p.n) + '</span><small>' + esc(patDesc(p)) + '</small></button>';
       }).join('') + '</div>';
-    } else h += '<p class="mut" style="padding:0 4px;flex:1">No patches yet. Go to the Sounds tab, set a sound, name it and tap Save current sound.</p>';
+    } else h += '<div class="pf-list"></div>';
+    h += '<div class="pf-vol"><label for="pfVol">Phone volume</label><input type="range" id="pfVol" min="0" max="1" step=".01" value="' + SN.cfg.vm + '"></div>';
     h += '<div class="pf-f"><button data-a="sn_pp">\u25C0 Prev</button><button class="on" data-a="sn_pn">Next \u25B6</button></div>';
     el.innerHTML = h;
     var a = el.querySelector('.pf-b.on');
@@ -416,7 +459,7 @@
       '.pf-now{text-align:center;padding:12px 0}.pf-n{font-size:min(9vw,56px);font-weight:800;line-height:1.05}.pf-d{color:var(--mut);margin-top:6px}' +
       '.pf-list{flex:1;overflow:auto;display:flex;flex-direction:column;gap:8px;padding-bottom:8px}' +
       '.pf-b{min-height:64px;text-align:left;font-size:20px;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:6px 14px;flex:none}.pf-b small{font-size:13px;opacity:.85}' +
-      '.pf-f{display:flex;gap:10px;padding:10px 0 16px}.pf-f button{flex:1;min-height:72px;font-size:22px}';
+      '.pf-sg{display:flex;gap:8px;align-items:center}.pf-sg select{flex:1;min-width:0}.pf-vol{padding:6px 0}.pf-vol label{font-size:13px;color:var(--mut)}.pf-f{display:flex;gap:10px;padding:10px 0 16px}.pf-f button{flex:1;min-height:72px;font-size:22px}';
     document.head.appendChild(st);
   })();
   document.addEventListener('keydown', function (e) {
@@ -428,7 +471,7 @@
   /* ---------- songs ---------- */
   function snap() { return JSON.parse(JSON.stringify({ mode: SN.cfg.mode, a: SN.cfg.a, b: SN.cfg.b, va: SN.cfg.va, vb: SN.cfg.vb, split: SN.cfg.split })); }
   window.snUse = function (g) {
-    if (g && g.sc && g.sc.length) { goScene(g, 0, false, true); refresh(); return; }
+    if (g && g.sc && g.sc.length) { goScene(g, 0, !!SN.keep, true); refresh(); return; }
     if (!g || !g.sn) return;
     var s = g.sn;
     SN.cfg.mode = s.mode; SN.cfg.va = s.va; SN.cfg.vb = s.vb; SN.cfg.split = s.split;
@@ -550,7 +593,15 @@
     if (a === 'sn_pick') { document.getElementById('snF').click(); return; }
     if (a === 'sn_panic') { panic(); return; }
     if (a === 'sn_fs') { toggleFs(); return; }
-    if (a === 'sn_perf') { SN.perf = true; perfDraw(); return; }
+    if (a === 'sn_perf') {
+      SN.perf = true;
+      var g0 = SG[S.sg];
+      if (g0 && SN.scFor !== g0) { useSong(g0); if (g0.sc && g0.sc.length) goScene(g0, 0, false); }
+      perfDraw(); return;
+    }
+    if (a === 'sn_sp') { songGo(S.sg - 1); refresh(); return; }
+    if (a === 'sn_sn') { songGo(S.sg + 1); refresh(); return; }
+    if (a === 'sn_sg') { goScene(SG[S.sg], +b, true); refresh(); return; }
     if (a === 'sn_pfx') { SN.perf = false; perfDraw(); return; }
     if (a === 'sn_pn') { patStep(1); return; }
     if (a === 'sn_pp') { patStep(-1); return; }
