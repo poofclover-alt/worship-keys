@@ -16,8 +16,18 @@
   };
   SN.map = {}; SN.mlearn = null; SN.hs = {};
   window.SNdbg = SN;
-  try { var mm = JSON.parse(localStorage.getItem('wk_map') || 'null'); if (mm) SN.map = mm; } catch (e) {}
-  function msave() { try { localStorage.setItem('wk_map', JSON.stringify(SN.map)); } catch (e) {} }
+  /* Home (P-525) and Church (Roland) each keep their own learned buttons and pedals */
+  SN.place = 'home'; SN.ck = { home: {}, church: {} };
+  try { if (localStorage.getItem('wk_place') === 'church') SN.place = 'church'; } catch (e) {}
+  try { if (localStorage.getItem('wk_map_home') == null && localStorage.getItem('wk_map') != null) localStorage.setItem('wk_map_home', localStorage.getItem('wk_map')); } catch (e) {}
+  function mload() { SN.map = {}; try { var mm = JSON.parse(localStorage.getItem('wk_map_' + SN.place) || 'null'); if (mm) SN.map = mm; } catch (e) {} }
+  mload();
+  function msave() { try { localStorage.setItem('wk_map_' + SN.place, JSON.stringify(SN.map)); } catch (e) {} }
+  function setPlace(p) {
+    if (p !== 'home' && p !== 'church') return;
+    SN.place = p; SN.mlearn = null; mload();
+    try { localStorage.setItem('wk_place', p); } catch (e) {}
+  }
   try { var sc = JSON.parse(localStorage.getItem('wk_snd') || 'null'); if (sc) Object.assign(SN.cfg, sc); } catch (e) {}
   function csave() { try { localStorage.setItem('wk_snd', JSON.stringify(SN.cfg)); } catch (e) {} }
 
@@ -338,7 +348,7 @@
   }
   function healthTxt() {
     var h = health();
-    return (h.audio ? 'Audio on' : 'Audio off: tap the screen') + ' · ' + (h.keys ? 'Keyboard connected' : 'Keyboard not connected') + (h.muted ? ' · Phone muted' : '');
+    return (SN.place === 'church' ? 'Church' : 'Home') + ' · ' + (h.audio ? 'Audio on' : 'Audio off: tap the screen') + ' · ' + (h.keys ? 'Keyboard connected' : 'Keyboard not connected') + (h.muted ? ' · Phone muted' : '');
   }
   function isFs() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
   function toggleFs() {
@@ -593,7 +603,8 @@
       '<div class="row"><button data-a="sn_fs">' + (isFs() ? 'Exit full screen' : 'Full screen') + '</button><button data-a="sn_check">Soundcheck tone</button><button data-a="sn_panic">Panic: stop stuck notes</button>' +
       '<button class="' + (PO ? 'on' : '') + '" data-a="sn_phoneoff">' + (PO ? 'Phone muted. Tap to unmute' : 'Mute phone') + '</button></div>' +
       '<p class="mut">Mute phone silences everything the phone plays. The keyboard keeps playing its own sound. A volume limiter protects the speakers from loud peaks.</p></div>';
-    h += '<div class="card"><b>Buttons and pedals</b><p class="mut">Pick a job, tap Learn, then press a button or pedal on the keyboard. Foot switches and keyboard buttons that send a CC or a program change work. Piano keys do not.</p>' +
+    h += placeCard();
+    h += '<div class="card"><b>Buttons and pedals · ' + (SN.place === 'church' ? 'Church (Roland)' : 'Home (P-525)') + '</b><p class="mut">Pick a job, tap Learn, then press a button or pedal on the keyboard. Foot switches and keyboard buttons that send a CC or a program change work. Piano keys do not.</p>' +
       MACT.map(function (x) {
         var m = SN.map[x[0]], on = SN.mlearn === x[0];
         return '<div class="row" style="justify-content:space-between"><span>' + x[1] + '<br><small class="mut">' + esc(mname(m)) + '</small></span><span class="row"><button class="' + (on ? 'on' : '') + '" data-a="sn_ml" data-v="' + x[0] + '">' + (on ? 'Press it now' : 'Learn') + '</button>' + (m ? '<button data-a="sn_mc" data-v="' + x[0] + '" aria-label="Clear ' + esc(x[1]) + '">Clear</button>' : '') + '</span></div>';
@@ -678,6 +689,9 @@
     if (a === 'sn_mode') { SN.cfg.mode = b; csave(); apply(); }
     else if (a === 'sn_mu') { SN.cfg.mu[+b] = SN.cfg.mu[+b] ? 0 : 1; csave(); pruneHeld(); }
     else if (a === 'sn_so') { SN.cfg.so[+b] = SN.cfg.so[+b] ? 0 : 1; csave(); pruneHeld(); }
+    else if (a === 'sn_place') { setPlace(b); }
+    else if (a === 'sn_ck') { var ckp = SN.ck[SN.place]; ckp[+b] = !ckp[+b]; }
+    else if (a === 'sn_ckr') { SN.ck[SN.place] = {}; }
     else if (a === 'sn_oc') { var q = String(b).split(','), ix = +q[0]; SN.cfg.oc[ix] = Math.max(-2, Math.min(2, (SN.cfg.oc[ix] || 0) + (+q[1]))); csave(); releaseHeld(); }
     else if (a === 'sn_bks') { bkSave(); return; }
     else if (a === 'sn_bkh') { bkShare(); return; }
@@ -746,7 +760,7 @@
 
 
   /* ---------- backup and restore (settings only; the big sound files stay on the phone) ---------- */
-  var BK_KEYS = ['wk_songs', 'wk_snd', 'wk_map', 'wk_patches', 'wk_pad', 'wk_midi'];
+  var BK_KEYS = ['wk_songs', 'wk_snd', 'wk_map', 'wk_map_home', 'wk_map_church', 'wk_place', 'wk_patches', 'wk_pad', 'wk_midi'];
   var BK = { pending: null, msg: '', err: '' };
   function bkBuild() {
     var d = {};
@@ -812,6 +826,42 @@
     if (e.target.id === 'snBk') { var f = e.target.files && e.target.files[0]; if (f) bkRead(f); e.target.value = ''; }
   });
 
+
+
+  /* ---------- Home / Church setup ---------- */
+  var CK = {
+    home: [
+      'USB cable from the phone to <b>USB TO HOST</b> on the back of the P-525',
+      'Tap <b>Connect keyboard</b>. The status says Keyboard connected',
+      'P-525 on its piano sound',
+      'Tap <b>Soundcheck tone</b> and set Phone volume'
+    ],
+    church: [
+      'USB-C hub into the phone, charger into the hub',
+      'Roland USB cable (square plug) into the hub',
+      'Audio cable from the hub\'s headphone jack to the amp\'s second input',
+      'Roland on its piano sound',
+      'Tap <b>Connect keyboard</b>. The status says Keyboard connected. If it will not connect: on the Roland press MENU, then SYSTEM, MIDI tab, set USB Driver to GENERIC, and restart the Roland',
+      '<b>Ready check</b> on the Setlist tab is green',
+      'Tap <b>Soundcheck tone</b>. Set the amp level with the sound person',
+      'Open <b>Perform</b> and tap Full screen'
+    ]
+  };
+  function placeCard() {
+    var p = SN.place, list = CK[p], ck = SN.ck[p], done = list.filter(function (x, i) { return ck[i]; }).length;
+    var h = '<div class="card"><div class="row" style="justify-content:space-between"><b>Where are you playing?</b><span class="mut">' + done + ' of ' + list.length + ' done</span></div>' +
+      '<div class="sn-seg" role="group" aria-label="Place" style="grid-template-columns:1fr 1fr">' +
+      [['home', 'Home', 'P-525'], ['church', 'Church', 'Roland']].map(function (x) {
+        return '<button class="' + (p === x[0] ? 'on' : '') + '" data-a="sn_place" data-v="' + x[0] + '">' + x[1] + '<small>' + x[2] + '</small></button>';
+      }).join('') + '</div>';
+    list.forEach(function (t, i) {
+      h += '<button class="ck' + (ck[i] ? ' on' : '') + '" data-a="sn_ck" data-v="' + i + '"><span>' + (ck[i] ? '\u2713' : '') + '</span><span>' + t + '</span></button>';
+    });
+    return h + '<div class="row" style="justify-content:space-between"><span class="mut">Songs, scenes and sounds are the same in both places. Only buttons and pedals are learned separately.</span><button data-a="sn_ckr">Clear ticks</button></div></div>';
+  }
+  var ckst = document.createElement('style');
+  ckst.textContent = 'button.ck{display:flex;align-items:flex-start;gap:10px;width:100%;text-align:left;margin:4px 0;padding:8px 10px;line-height:1.35}button.ck span:first-child{flex:0 0 22px;height:22px;border:2px solid var(--bd);border-radius:6px;display:flex;align-items:center;justify-content:center;font-weight:800}button.ck.on{opacity:.65}button.ck.on span:first-child{background:var(--ok);border-color:var(--ok);color:#fff}button.ck.on span:last-child{text-decoration:line-through}';
+  document.head.appendChild(ckst);
 
   /* ---------- ready check (Setlist tab) ---------- */
   var PCN = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];

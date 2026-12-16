@@ -61,8 +61,38 @@
   LP.keyOf = keyOf;
   function isAudio(f) { return /^audio\//.test(f.type || '') || /\.(wav|mp3|m4a|ogg|oga|flac|aac|opus|webm)$/i.test(f.name || ''); }
 
+  /* M4A, OGG and FLAC cannot be cut without decoding. A big one is decoded once, here at import (at home, not on stage),
+     cut to the first CAP seconds and stored as a small WAV, so playing it later is quick and light. */
+  function toWav(buf, secs) {
+    var sr = buf.sampleRate, ch = Math.min(2, buf.numberOfChannels), n = Math.min(buf.length, Math.floor(secs * sr));
+    var out = new ArrayBuffer(44 + n * ch * 2), v = new DataView(out), o = 44, i, c, x, d = [];
+    function str(at, t) { for (var k = 0; k < t.length; k++) v.setUint8(at + k, t.charCodeAt(k)); }
+    str(0, 'RIFF'); v.setUint32(4, 36 + n * ch * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, ch, true); v.setUint32(24, sr, true);
+    v.setUint32(28, sr * ch * 2, true); v.setUint16(32, ch * 2, true); v.setUint16(34, 16, true);
+    str(36, 'data'); v.setUint32(40, n * ch * 2, true);
+    for (c = 0; c < ch; c++) d.push(buf.getChannelData(c));
+    for (i = 0; i < n; i++) for (c = 0; c < ch; c++) { x = Math.max(-1, Math.min(1, d[c][i])); v.setInt16(o, x < 0 ? x * 32768 : x * 32767, true); o += 2; }
+    return new Blob([out], { type: 'audio/wav' });
+  }
+  function shrink(f) {
+    var plain = /\.(wav|mp3)$/i.test(f.name) || f.type === 'audio/wav' || f.type === 'audio/x-wav' || f.type === 'audio/mpeg';
+    if (plain) return Promise.resolve({ blob: f, name: f.name, size: f.size });
+    say('Checking ' + f.name + '...');
+    return f.arrayBuffer().then(function (ab) {
+      return new Promise(function (res, rej) { var p = ac().decodeAudioData(ab, res, rej); if (p && p.catch) p.catch(rej); });
+    }).then(function (buf) {
+      if (buf.duration <= CAP + 1) return { blob: f, name: f.name, size: f.size };
+      var w = toWav(buf, CAP);
+      return { blob: w, name: f.name + ' (first 2 min)', size: w.size };
+    });
+  }
+  LP.toWav = toWav;
   function put(pc, f) {
-    return db('readwrite', function (s) { return s.put({ name: f.name, size: f.size, blob: f }, pc); }).then(function () {
+    return shrink(f).then(function (r) {
+      return db('readwrite', function (s) { return s.put({ name: r.name, size: r.size, blob: r.blob }, pc); }).then(function () { return r; });
+    }).then(function (r) {
+      f = r;
       meta[pc] = { name: f.name, size: f.size };
       delete cache[pc]; delete inflight[pc];
     });
@@ -78,7 +108,7 @@
         if (used[pc]) { bad.push(f.name + ' (two files for ' + NAMES[pc] + ')'); return; }
         used[pc] = 1;
         say('Saving ' + f.name + '...');
-        return put(pc, f).then(function () { done++; });
+        return put(pc, f).then(function () { done++; }).catch(function () { delete used[pc]; bad.push(f.name + ' (could not read it, or the phone ran out of memory. Try a WAV or MP3)'); });
       });
     });
     return jobs.then(function () {
@@ -89,7 +119,7 @@
     if (!f) return Promise.resolve();
     if (!isAudio(f)) { say('', f.name + ' is not an audio file.'); return Promise.resolve(); }
     say('Saving ' + f.name + '...');
-    return put(pc, f).then(function () { say('', 'Saved ' + f.name + ' for ' + NAMES[pc] + '.'); }).catch(function () { say('', 'Could not save the file.'); });
+    return put(pc, f).then(function () { say('', 'Saved ' + f.name + ' for ' + NAMES[pc] + '.'); }).catch(function () { say('', 'Could not use ' + f.name + '. Try a WAV or MP3 version.'); });
   };
   LP.remove = function (pc) {
     return db('readwrite', function (s) { return s.delete(pc); }).then(function () { delete meta[pc]; delete cache[pc]; delete inflight[pc]; say('', ''); }).catch(function () {});
