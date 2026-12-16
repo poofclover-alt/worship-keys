@@ -315,7 +315,7 @@ document.addEventListener('input',e=>{const g=SG[S.si],id=e.target.id;if(!g||!['
 document.addEventListener('change',e=>{const g=SG[S.si];if(e.target.id=='sO'){g.o=+e.target.value;sv();ui()}if(e.target.id=='sK'){g.k=+e.target.value;sv();ui()}});
 document.addEventListener('keydown',e=>{if($('stage').hidden||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;if(['ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();nx()}else if(['ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();pv2()}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='visible')wlock()});
-build();ui();try{if(localStorage.getItem('wk_midi'))midi()}catch(e){}(function(){var s=document.createElement('script');s.src='snd.js';document.body.appendChild(s);var l=document.createElement('script');l.src='loops.js';document.body.appendChild(l)})();
+build();ui();try{if(localStorage.getItem('wk_midi')&&!/[?&]nomidi/.test(location.search))midi()}catch(e){}(function(){var s=document.createElement('script');s.src='snd.js';document.body.appendChild(s);var l=document.createElement('script');l.src='loops.js';document.body.appendChild(l)})();
 </script></body></html>
 
 </body></html>
