@@ -640,6 +640,7 @@
         '<button data-a="sn_patupd" data-v="' + i + '">Update</button><button data-a="sn_patdel" data-v="' + i + '">Delete</button></span></div>';
     });
     h += '<div class="row"><input type="text" id="snPn" placeholder="Patch name, e.g. Soft pad" maxlength="30"><button data-a="sn_patsave">Save current sound</button></div></div>';
+    h += backupCard();
     return h;
   };
   window.snAct = function (a, b) {
@@ -667,6 +668,11 @@
     if (a === 'sn_mode') { SN.cfg.mode = b; csave(); apply(); }
     else if (a === 'sn_mu') { SN.cfg.mu[+b] = SN.cfg.mu[+b] ? 0 : 1; csave(); pruneHeld(); }
     else if (a === 'sn_so') { SN.cfg.so[+b] = SN.cfg.so[+b] ? 0 : 1; csave(); pruneHeld(); }
+    else if (a === 'sn_bks') { bkSave(); return; }
+    else if (a === 'sn_bkh') { bkShare(); return; }
+    else if (a === 'sn_bkr') { bkf.click(); return; }
+    else if (a === 'sn_bky') { bkRestore(); return; }
+    else if (a === 'sn_bkn') { BK.pending = null; }
     else if (a === 'sn_mute') { setOn(!SN.cfg.on); }
     else if (a === 'sn_sp') { SN.cfg.split = Math.max(36, Math.min(96, SN.cfg.split + (+b))); csave(); releaseHeld(); }
     else if (a === 'sn_learn') { SN.learn = !SN.learn; }
@@ -725,6 +731,74 @@
       SN.cfg.vm = v; csave();
       if (SN.bus && SN.cfg.on) SN.bus.gain.setTargetAtTime(v, AC.currentTime, 0.05);
     }
+  });
+
+
+  /* ---------- backup and restore (settings only; the big sound files stay on the phone) ---------- */
+  var BK_KEYS = ['wk_songs', 'wk_snd', 'wk_map', 'wk_patches', 'wk_pad', 'wk_midi'];
+  var BK = { pending: null, msg: '', err: '' };
+  function bkBuild() {
+    var d = {};
+    BK_KEYS.forEach(function (k) { try { var v = localStorage.getItem(k); if (v != null) d[k] = v; } catch (e) {} });
+    return { app: 'worship-keys', v: 1, date: new Date().toISOString(), data: d };
+  }
+  function bkName() { return 'worship-keys-backup-' + new Date().toISOString().slice(0, 10) + '.json'; }
+  function bkSummary(o) {
+    var n = 0, sc = 0, pt = 0;
+    try { var sg = JSON.parse(o.data.wk_songs || '[]'); n = sg.length; sg.forEach(function (g) { sc += (g.sc || []).length; }); } catch (e) {}
+    try { pt = (JSON.parse(o.data.wk_patches || '{}').list || []).length; } catch (e) {}
+    return n + ' song' + (n === 1 ? '' : 's') + ', ' + sc + ' scene' + (sc === 1 ? '' : 's') + ', ' + pt + ' saved patch' + (pt === 1 ? '' : 'es');
+  }
+  function bkCheck(o) {
+    if (!o || o.app !== 'worship-keys' || !o.data || typeof o.data !== 'object') return false;
+    return Object.keys(o.data).every(function (k) { return BK_KEYS.indexOf(k) >= 0 && typeof o.data[k] === 'string'; });
+  }
+  function bkSave() {
+    var o = bkBuild(), txt = JSON.stringify(o), blob = new Blob([txt], { type: 'application/json' }), name = bkName();
+    var url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+    BK.err = ''; BK.msg = 'Saved ' + name + ' (' + bkSummary(o) + '). Look in your Downloads folder.'; refresh();
+  }
+  function bkShare() {
+    var o = bkBuild(), f = new File([JSON.stringify(o)], bkName(), { type: 'application/json' });
+    if (!(navigator.canShare && navigator.canShare({ files: [f] }))) { bkSave(); return; }
+    navigator.share({ files: [f], title: 'Worship Keys backup' }).then(function () { BK.err = ''; BK.msg = 'Shared.'; refresh(); }).catch(function () {});
+  }
+  function bkRead(file) {
+    BK.pending = null; BK.msg = ''; BK.err = '';
+    var r = new FileReader();
+    r.onload = function () {
+      try {
+        var o = JSON.parse(r.result);
+        if (!bkCheck(o)) throw new Error('bad');
+        BK.pending = o;
+      } catch (e) { BK.err = 'That is not a Worship Keys backup file.'; }
+      refresh();
+    };
+    r.onerror = function () { BK.err = 'Could not read that file.'; refresh(); };
+    r.readAsText(file);
+  }
+  function bkRestore() {
+    var o = BK.pending; if (!o) return;
+    try {
+      BK_KEYS.forEach(function (k) { if (k in o.data) localStorage.setItem(k, o.data[k]); else localStorage.removeItem(k); });
+      location.reload();
+    } catch (e) { BK.err = 'Could not restore. The phone may be out of space.'; BK.pending = null; refresh(); }
+  }
+  function backupCard() {
+    var h = '<div class="card"><b>Backup</b><p class="mut">Saves your songs, scenes, saved patches, pad settings and button setup in one small file. Keep a copy in Google Drive or send it to yourself. If the phone is cleared, restore it here.</p>' +
+      '<div class="row"><button class="on" data-a="sn_bks">Save backup</button>' + (navigator.canShare ? '<button data-a="sn_bkh">Share it</button>' : '') + '<button data-a="sn_bkr">Restore from file</button></div>';
+    if (BK.msg) h += '<p class="ok">' + esc(BK.msg) + '</p>';
+    if (BK.err) h += '<p style="color:#f59e0b">' + esc(BK.err) + '</p>';
+    if (BK.pending) h += '<div class="sn-slot"><div class="t"><span>Restore this backup?</span></div><p class="mut">' + esc(bkSummary(BK.pending)) + ', saved ' + esc(String(BK.pending.date || '').slice(0, 10)) + '. This replaces what is on the phone now.</p>' +
+      '<div class="row"><button class="on" data-a="sn_bky">Restore</button><button data-a="sn_bkn">Cancel</button></div></div>';
+    return h + '<p class="mut">Not included: your SoundFont and pad audio files. They are big and stay on the phone. Keep the originals.</p></div>';
+  }
+  var bkf = document.createElement('input'); bkf.type = 'file'; bkf.id = 'snBk'; bkf.hidden = true; bkf.accept = '.json,application/json';
+  document.body.appendChild(bkf);
+  document.addEventListener('change', function (e) {
+    if (e.target.id === 'snBk') { var f = e.target.files && e.target.files[0]; if (f) bkRead(f); e.target.value = ''; }
   });
 
   /* ---------- start ---------- */
