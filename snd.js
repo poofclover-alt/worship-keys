@@ -470,6 +470,19 @@
     }
     return pfEl;
   }
+  /* small mixer on the Perform screen: one row per sound in use */
+  function pfMix() {
+    if (SN.status !== 'ready') return '';
+    var c = SN.cfg, rows = '';
+    SLOT.forEach(function (k, i) {
+      if (!c[k]) return;
+      if (i === 1 && c.mode === 'single') return;
+      var v = c['v' + k] == null ? 0.6 : c['v' + k];
+      rows += '<div class="pf-mx"><button class="' + (c.mu[i] ? 'on' : '') + '" data-a="sn_mu" data-v="' + i + '" aria-label="Mute ' + esc(c[k].n) + '">M</button>' +
+        '<span>' + esc(c[k].n) + '</span><input type="range" id="pfMx_' + k + '" min="0" max="1" step=".01" value="' + v + '" aria-label="' + esc(c[k].n) + ' volume"></div>';
+    });
+    return rows ? '<div class="pf-mix">' + rows + '</div>' : '';
+  }
   function perfDraw() {
     var el = perfEl();
     el.hidden = !SN.perf;
@@ -478,13 +491,15 @@
     h = '<div class="pf-h"><button data-a="sn_pfx">\u2715 Exit</button><button data-a="sn_fs">' + (isFs() ? 'Exit full screen' : 'Full screen') + '</button>' +
       '<button data-a="sn_pad" class="' + (S.pad ? 'on' : '') + '">' + (S.pad ? 'Pad on' : 'Pad off') + '</button>' +
       '<button data-a="sn_panic">Panic</button><button data-a="sn_phoneoff" class="' + (PO ? 'on' : '') + '">' + (PO ? 'Phone muted' : 'Mute phone') + '</button></div>';
-    h += '<div class="pf-st">' + esc(SN.fsMsg || healthTxt()) + '</div>';
-    h += '<div class="pf-sg"><button data-a="sn_sp" aria-label="Previous song">\u25C0</button><select id="pfSong" aria-label="Song">' +
+    h += '<div class="pf-st pf-hs">' + esc(SN.fsMsg || healthTxt()) + '</div>';
+    h += '<div class="pf-body"><div class="pf-left"><div class="pf-sg"><button data-a="sn_sp" aria-label="Previous song">\u25C0</button><select id="pfSong" aria-label="Song">' +
       SG.map(function (x, i) { return '<option value="' + i + '"' + (i === S.sg ? ' selected' : '') + '>' + (i + 1) + '. ' + esc(x.t || 'Untitled') + '</option>'; }).join('') +
       '</select><button data-a="sn_sn" aria-label="Next song">\u25B6</button></div>';
     h += '<div class="pf-st">' + esc(N[g.k] || '') + ' \u00B7 ' + esc(String(g.bpm || '')) + ' BPM \u00B7 ' + esc(upNext()) + '</div>';
     h += '<div class="pf-now"><div class="pf-n">' + esc(cur ? cur.n : (g.t || 'Song')) + '</div><div class="pf-d">' +
       esc(cur ? window.snName(cur.s) + (cur.s.pad ? ' + pad' : '') : 'No scenes for this song. Add them in the Setlist tab.') + '</div></div>';
+    h += pfMix();
+    h += '<div class="pf-vol"><label for="pfVol">Phone volume</label><input type="range" id="pfVol" min="0" max="1" step=".01" value="' + SN.cfg.vm + '"></div></div>';
     if (sc.length) {
       h += '<div class="pf-list">' + sc.map(function (x, i) {
         return '<button class="pf-b ' + (i === act ? 'on' : '') + '" data-a="sn_sg" data-v="' + i + '"><span>' + (i + 1) + '. ' + esc(x.n) + '</span><small>' + esc(window.snName(x.s)) + (x.s.pad ? ' + pad' : '') + '</small></button>';
@@ -494,7 +509,7 @@
         return '<button class="pf-b ' + (i === SN.pcur ? 'on' : '') + '" data-a="sn_pg" data-v="' + i + '"><span>' + (i + 1) + '. ' + esc(p.n) + '</span><small>' + esc(patDesc(p)) + '</small></button>';
       }).join('') + '</div>';
     } else h += '<div class="pf-list"></div>';
-    h += '<div class="pf-vol"><label for="pfVol">Phone volume</label><input type="range" id="pfVol" min="0" max="1" step=".01" value="' + SN.cfg.vm + '"></div>';
+    h += '</div>';
     h += '<div class="pf-f"><button data-a="sn_pp">\u25C0 Prev</button><button class="on" data-a="sn_pn">Next \u25B6</button></div>';
     el.innerHTML = h;
     var a = el.querySelector('.pf-b.on');
@@ -507,7 +522,16 @@
       '.pf-now{text-align:center;padding:12px 0}.pf-n{font-size:min(9vw,56px);font-weight:800;line-height:1.05}.pf-d{color:var(--mut);margin-top:6px}' +
       '.pf-list{flex:1;overflow:auto;display:flex;flex-direction:column;gap:8px;padding-bottom:8px}' +
       '.pf-b{min-height:64px;text-align:left;font-size:20px;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:6px 14px;flex:none}.pf-b small{font-size:13px;opacity:.85}' +
-      '.pf-sg{display:flex;gap:8px;align-items:center}.pf-sg select{flex:1;min-width:0}.pf-vol{padding:6px 0}.pf-vol label{font-size:13px;color:var(--mut)}.pf-f{display:flex;gap:10px;padding:10px 0 16px}.pf-f button{flex:1;min-height:72px;font-size:22px}';
+      '.pf-sg{display:flex;gap:8px;align-items:center}.pf-sg select{flex:1;min-width:0}.pf-vol{padding:6px 0}.pf-vol label{font-size:13px;color:var(--mut)}.pf-f{display:flex;gap:10px;padding:10px 0 16px}.pf-f button{flex:1;min-height:72px;font-size:22px}' +
+      '.pf-body{flex:1;min-height:0;display:flex;flex-direction:column}.pf-left{flex:none}' +
+      '.pf-mix{display:flex;flex-direction:column;gap:2px;padding:4px 0}.pf-mx{display:flex;align-items:center;gap:8px}.pf-mx button{min-height:36px;width:40px;padding:0}.pf-mx span{flex:0 0 32%;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pf-mx input{flex:1;min-height:30px}' +
+      '@media (orientation:landscape) and (max-height:540px){' +
+      '#perf{max-width:none;padding:env(safe-area-inset-top,0px) calc(10px + env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) calc(10px + env(safe-area-inset-left,0px))}' +
+      '.pf-h{padding:6px 0;gap:6px;align-items:center}.pf-h button{min-height:36px;padding:0 10px;font-size:14px}.pf-hs{position:absolute;right:12px;top:14px;max-width:40%;text-align:right}' +
+      '.pf-body{flex-direction:row;gap:12px}.pf-left{flex:0 0 46%;display:flex;flex-direction:column;min-height:0;overflow:auto}' +
+      '.pf-now{padding:4px 0;text-align:left}.pf-n{font-size:min(7vh,34px)}.pf-d{margin-top:2px;font-size:13px}.pf-sg select,.pf-sg button{min-height:38px}' +
+      '.pf-list{padding-bottom:0}.pf-b{min-height:52px;font-size:18px}.pf-vol{padding:2px 0}' +
+      '.pf-f{padding:6px 0 8px}.pf-f button{min-height:56px;font-size:20px}}';
     document.head.appendChild(st);
   })();
   document.addEventListener('keydown', function (e) {
@@ -749,6 +773,9 @@
     if (/^snV_[abcd]$/.test(id)) {
       var k = id.slice(-1); SN.cfg['v' + k] = v; csave();
       if (SN.synth) SN.synth.controllerChange(SLOT.indexOf(k), 7, Math.round(v * 127));
+    } else if (/^pfMx_[abcd]$/.test(id)) {
+      var k3 = id.slice(-1); SN.cfg['v' + k3] = v; csave();
+      if (SN.synth) SN.synth.controllerChange(SLOT.indexOf(k3), 7, Math.round(v * 127));
     } else if (/^snP_[abcd]$/.test(id)) {
       var i2 = SLOT.indexOf(id.slice(-1)); SN.cfg.pn[i2] = v; csave(); levels();
       var lb = e.target.previousElementSibling; if (lb) lb.textContent = 'Pan: ' + (v < -0.05 ? 'left' : v > 0.05 ? 'right' : 'center');
