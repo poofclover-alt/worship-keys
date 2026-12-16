@@ -118,6 +118,41 @@
       delete cache[old]; ks = Object.keys(cache);
     }
   }
+  /* Real pad packs are 10-20 minutes long. Decoded, that is 200-400 MB per key, too much for a phone.
+     A pad is a steady drone, so only the first CAP seconds are decoded and looped. */
+  var CAP = 120;
+  function ascii(v, o, n) { var r = ''; for (var i = 0; i < n; i++) r += String.fromCharCode(v.getUint8(o + i)); return r; }
+  function prep(blob, name) {
+    var isWav = /\.wav$/i.test(name) || blob.type === 'audio/wav' || blob.type === 'audio/x-wav';
+    var isMp3 = /\.mp3$/i.test(name) || blob.type === 'audio/mpeg';
+    if (isWav) {
+      return blob.slice(0, 4096).arrayBuffer().then(function (hb) {
+        var v = new DataView(hb), o = 12, fmt = null, dataAt = -1, dataLen = 0;
+        if (hb.byteLength < 44 || ascii(v, 0, 4) !== 'RIFF') return blob.arrayBuffer();
+        while (o + 8 <= hb.byteLength) {
+          var id = ascii(v, o, 4), sz = v.getUint32(o + 4, true);
+          if (id === 'fmt ') fmt = hb.slice(o, o + 8 + sz);
+          if (id === 'data') { dataAt = o + 8; dataLen = sz; break; }
+          o += 8 + sz + (sz & 1);
+        }
+        if (!fmt || dataAt < 0) return blob.arrayBuffer();
+        var byteRate = new DataView(fmt).getUint32(8 + 8, true), align = new DataView(fmt).getUint16(8 + 12, true) || 1;
+        var want = Math.floor(CAP * byteRate / align) * align;
+        if (!byteRate || dataLen <= want) return blob.arrayBuffer();
+        return blob.slice(dataAt, dataAt + want).arrayBuffer().then(function (body) {
+          var out = new ArrayBuffer(12 + fmt.byteLength + 8 + body.byteLength), w = new DataView(out), u = new Uint8Array(out);
+          u.set([82, 73, 70, 70], 0); w.setUint32(4, out.byteLength - 8, true); u.set([87, 65, 86, 69], 8);
+          u.set(new Uint8Array(fmt), 12);
+          var d = 12 + fmt.byteLength; u.set([100, 97, 116, 97], d); w.setUint32(d + 4, body.byteLength, true);
+          u.set(new Uint8Array(body), d + 8);
+          return out;
+        });
+      });
+    }
+    if (isMp3 && blob.size > 2621440) return blob.slice(0, 2621440).arrayBuffer();
+    return blob.arrayBuffer();
+  }
+  LP.prep = prep;
   function get(pc) {
     if (cache[pc]) { cache[pc].t = Date.now(); return Promise.resolve(cache[pc]); }
     if (inflight[pc]) return inflight[pc];
@@ -125,7 +160,7 @@
     say('Loading ' + NAMES[pc] + '...');
     inflight[pc] = db('readonly', function (s) { return s.get(pc); }).then(function (rec) {
       if (!rec) throw new Error('missing');
-      return rec.blob.arrayBuffer();
+      return prep(rec.blob, rec.name);
     }).then(function (ab) {
       return new Promise(function (res, rej) { var p = a.decodeAudioData(ab, res, rej); if (p && p.catch) p.catch(rej); });
     }).then(function (buf) {
@@ -173,7 +208,7 @@
       '<div class="row"><button class="on" data-a="lp_add">Add files</button></div>' +
       (LP.st.busy ? '<p class="mut">' + esc(LP.st.busy) + '</p>' : '') + (LP.st.err ? '<p style="color:#f59e0b">' + esc(LP.st.err) + '</p>' : '') + warn +
       '<div class="lplist">' + rows + '</div>' +
-      '<p class="mut">Files stay on this phone. Only the current key and the next one are loaded at a time.</p></div>';
+      '<p class="mut">Files stay on this phone. Long files are fine: only the first 2 minutes of each are used. Only the current key and the next one are loaded at a time.</p></div>';
   };
 
   /* ---------- inputs ---------- */
