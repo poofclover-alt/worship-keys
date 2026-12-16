@@ -644,6 +644,10 @@
       '<div class="row"><button data-a="midi">\uD83C\uDFB9 Connect keyboard</button><button data-a="sn_check">Soundcheck tone</button><button data-a="sn_panic">Panic: stop stuck notes</button>' +
       '<button class="' + (PO ? 'on' : '') + '" data-a="sn_phoneoff">' + (PO ? 'Phone muted. Tap to unmute' : 'Mute phone') + '</button></div>' +
       '<p class="mut">Mute phone silences everything the phone plays. The keyboard keeps playing its own sound. A volume limiter protects the speakers from loud peaks.</p></div>';
+    var smooth = false; try { smooth = localStorage.getItem('wk_smooth') === '1'; } catch (e) {}
+    var lat = (typeof AC !== 'undefined' && AC) ? Math.round(((AC.baseLatency || 0) + (AC.outputLatency || 0)) * 1000) : 0;
+    su += '<div class="card"><div class="row" style="justify-content:space-between"><b>If the sound crackles</b><button class="' + (smooth ? 'on' : '') + '" data-a="sn_smooth">Smooth audio: ' + (smooth ? 'On' : 'Off') + '</button></div>' +
+      '<p class="mut">Crackles or static usually mean the phone is too busy. Smooth audio gives the phone more time, so sound is cleaner but starts a little later. The page reloads when you switch it.' + (lat ? ' Phone audio delay now: about ' + lat + ' ms.' : '') + '</p></div>';
     su += '<div class="card"><b>Buttons and pedals · ' + (SN.place === 'church' ? 'Church (Roland)' : 'Home (P-525)') + '</b><p class="mut">Pick a job, tap Learn, then press a button or pedal on the keyboard. Foot switches and keyboard buttons that send a CC or a program change work. Piano keys do not.</p>' +
       MACT.map(function (x) {
         var m = SN.map[x[0]], on = SN.mlearn === x[0];
@@ -730,6 +734,7 @@
     if (a === 'sn_mode') { SN.cfg.mode = b; csave(); apply(); }
     else if (a === 'sn_mu') { SN.cfg.mu[+b] = SN.cfg.mu[+b] ? 0 : 1; csave(); pruneHeld(); }
     else if (a === 'sn_so') { SN.cfg.so[+b] = SN.cfg.so[+b] ? 0 : 1; csave(); pruneHeld(); }
+    else if (a === 'sn_smooth') { try { localStorage.setItem('wk_smooth', localStorage.getItem('wk_smooth') === '1' ? '0' : '1'); } catch (e) {} location.reload(); return; }
     else if (a === 'sn_place') { setPlace(b); }
     else if (a === 'sn_ck') { var ckp = SN.ck[SN.place]; ckp[+b] = !ckp[+b]; }
     else if (a === 'sn_ckr') { SN.ck[SN.place] = {}; }
@@ -804,7 +809,7 @@
 
 
   /* ---------- backup and restore (settings only; the big sound files stay on the phone) ---------- */
-  var BK_KEYS = ['wk_songs', 'wk_snd', 'wk_map', 'wk_map_home', 'wk_map_church', 'wk_place', 'wk_patches', 'wk_pad', 'wk_midi'];
+  var BK_KEYS = ['wk_smooth', 'wk_songs', 'wk_snd', 'wk_map', 'wk_map_home', 'wk_map_church', 'wk_place', 'wk_patches', 'wk_pad', 'wk_midi'];
   var BK = { pending: null, msg: '', err: '' };
   function bkBuild() {
     var d = {};
@@ -876,19 +881,19 @@
   var CK = {
     home: [
       'USB cable from the phone to <b>USB TO HOST</b> on the back of the P-525',
-      'Tap <b>Connect keyboard</b>. The status says Keyboard connected',
+      ['Connect the keyboard. The status says Keyboard connected', 'midi', 'Connect'],
       'P-525 on its piano sound',
-      'Tap <b>Soundcheck tone</b> and set Phone volume'
+      ['Play the test sound. You should hear a chord', 'sn_check', '\u25B6 Play']
     ],
     church: [
       'USB-C hub into the phone, charger into the hub',
       'Roland USB cable (square plug) into the hub',
       'Audio cable from the hub\'s headphone jack to the amp\'s second input',
       'Roland on its piano sound',
-      'Tap <b>Connect keyboard</b>. The status says Keyboard connected. If it will not connect: on the Roland press MENU, then SYSTEM, MIDI tab, set USB Driver to GENERIC, and restart the Roland',
+      ['Connect the keyboard. The status says Keyboard connected. If it will not connect: on the Roland press MENU, then SYSTEM, MIDI tab, set USB Driver to GENERIC, and restart the Roland', 'midi', 'Connect'],
       '<b>Ready check</b> on the Setlist tab is green',
-      'Tap <b>Soundcheck tone</b>. Set the amp level with the sound person',
-      'Open <b>Perform</b> and tap Full screen'
+      ['Play the test sound. Set the amp level with the sound person', 'sn_check', '\u25B6 Play'],
+      ['Open Perform and tap Full screen', 'sn_perf', 'Open']
     ]
   };
   function placeCard() {
@@ -898,13 +903,15 @@
       [['home', 'Home', 'P-525'], ['church', 'Church', 'Roland']].map(function (x) {
         return '<button class="' + (p === x[0] ? 'on' : '') + '" data-a="sn_place" data-v="' + x[0] + '">' + x[1] + '<small>' + x[2] + '</small></button>';
       }).join('') + '</div>';
-    list.forEach(function (t, i) {
-      h += '<button class="ck' + (ck[i] ? ' on' : '') + '" data-a="sn_ck" data-v="' + i + '"><span>' + (ck[i] ? '\u2713' : '') + '</span><span>' + t + '</span></button>';
+    list.forEach(function (it, i) {
+      var t = typeof it === 'string' ? it : it[0];
+      h += '<div class="ckr"><button class="ck' + (ck[i] ? ' on' : '') + '" data-a="sn_ck" data-v="' + i + '" aria-label="Mark done"><span>' + (ck[i] ? '\u2713' : '') + '</span><span>' + t + '</span></button>' +
+        (typeof it === 'string' ? '' : '<button class="on cka" data-a="' + it[1] + '">' + it[2] + '</button>') + '</div>';
     });
     return h + '<div class="row" style="justify-content:space-between"><span class="mut">Songs, scenes and sounds are the same in both places. Only buttons and pedals are learned separately.</span><button data-a="sn_ckr">Clear ticks</button></div></div>';
   }
   var ckst = document.createElement('style');
-  ckst.textContent = 'button.ck{display:flex;align-items:flex-start;gap:10px;width:100%;text-align:left;margin:4px 0;padding:8px 10px;line-height:1.35}button.ck span:first-child{flex:0 0 22px;height:22px;border:2px solid var(--bd);border-radius:6px;display:flex;align-items:center;justify-content:center;font-weight:800}button.ck.on{opacity:.65}button.ck.on span:first-child{background:var(--ok);border-color:var(--ok);color:#fff}button.ck.on span:last-child{text-decoration:line-through}';
+  ckst.textContent = 'div.ckr{display:flex;align-items:center;gap:6px}div.ckr .cka{flex:none;min-height:40px;padding:0 12px}button.ck{flex:1;display:flex;align-items:flex-start;gap:10px;width:100%;text-align:left;margin:4px 0;padding:8px 10px;line-height:1.35}button.ck span:first-child{flex:0 0 22px;height:22px;border:2px solid var(--bd);border-radius:6px;display:flex;align-items:center;justify-content:center;font-weight:800}button.ck.on{opacity:.65}button.ck.on span:first-child{background:var(--ok);border-color:var(--ok);color:#fff}button.ck.on span:last-child{text-decoration:line-through}';
   document.head.appendChild(ckst);
 
   /* ---------- ready check (Setlist tab) ---------- */
