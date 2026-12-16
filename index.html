@@ -125,7 +125,7 @@ let SG=[];try{SG=JSON.parse(localStorage.getItem('wk_songs')||'[]')}catch(e){}
 if(!SG.length)SG=[{t:'Example song',o:0,k:0,bpm:72,ch:'C G Am7 F'}];
 S.si=0;S.sg=0;S.ci=0;const sv=()=>{try{localStorage.setItem('wk_songs',JSON.stringify(SG))}catch(e){}};
 // ---------- audio
-let AC,MG;function ac(){if(!AC){let sm=false;try{sm=localStorage.getItem('wk_smooth')=='1'}catch(e){}AC=new(window.AudioContext||window.webkitAudioContext)({latencyHint:sm?'playback':'interactive'});MG=AC.createGain();MG.gain.value=.8;const LM=AC.createDynamicsCompressor();LM.threshold.value=-4;LM.knee.value=0;LM.ratio.value=20;LM.attack.value=.003;LM.release.value=.12;MG.connect(LM);LM.connect(AC.destination);window.WKLM=LM}if(AC.state=='suspended')AC.resume();return AC}
+let AC,MG;function ac(){if(!AC){let sm=false;try{sm=localStorage.getItem('wk_smooth')=='1'}catch(e){}const sr=+((location.search.match(/[?&]sr=(\d+)/)||[])[1]||0);const op={latencyHint:sm?'playback':'interactive'};if(sr>=22050&&sr<=96000)op.sampleRate=sr;AC=new(window.AudioContext||window.webkitAudioContext)(op);MG=AC.createGain();MG.gain.value=.8;const LM=AC.createDynamicsCompressor();LM.threshold.value=-4;LM.knee.value=0;LM.ratio.value=20;LM.attack.value=.003;LM.release.value=.12;MG.connect(LM);LM.connect(AC.destination);window.WKLM=LM}if(AC.state=='suspended')AC.resume();return AC}
 const fq=m=>440*2**((m-69)/12);
 function tone(m,d=1.6,v=.2,bass){const a=ac(),t=a.currentTime,g=a.createGain(),f=a.createBiquadFilter();f.type='lowpass';f.frequency.value=bass?500:3200;g.connect(f);f.connect(MG);
 g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.01);g.gain.exponentialRampToValueAtTime(.0008,t+d);
