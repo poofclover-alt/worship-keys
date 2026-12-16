@@ -160,7 +160,7 @@ CB=a.createGain();CB.gain.value=S.cv;CP=a.createStereoPanner();CB.connect(CP);CP
 function pan(){if(window.sndPan)window.sndPan();if(!PB)return;const t=AC.currentTime;PP.pan.setTargetAtTime(S.lr?1:0,t,.05);CP.pan.setTargetAtTime(S.lr?-1:0,t,.05)}
 const CUT=s=>s=='shimmer'?2000+S.pb*5000:s=='choir'?1100+S.pb*2600:450+S.pb*2300;
 const RC={warm:[['sawtooth',-7,1],['sawtooth',7,1],['triangle',0,.9]],shimmer:[['sine',0,1],['triangle',6,.55]],choir:[['sawtooth',-11,.8],['sawtooth',11,.8],['square',0,.22]]};
-function mkPad(fd){const a=AC,t=a.currentTime,st=S.ps,pc=S.pk,out=a.createGain();out.gain.setValueAtTime(0,t);out.gain.linearRampToValueAtTime(1,t+fd);
+function mkPad(fd){if(S.ps=='loop'&&window.LP&&LP.has(S.pk))return LP.mk(fd);const a=AC,t=a.currentTime,st=S.ps=='loop'?'warm':S.ps,pc=S.pk,out=a.createGain();out.gain.setValueAtTime(0,t);out.gain.linearRampToValueAtTime(1,t+fd);
 const base=pc<=6?48+pc:36+pc,iv=S.pc=='major'?[0,7,12,16,19,24]:S.pc=='minor'?[0,7,12,15,19,24]:[0,7,12,19,24];
 const f=a.createBiquadFilter(),cut=CUT(st);f.type='lowpass';f.frequency.value=cut;f.Q.value=st=='warm'?.6:1.1;let hd=f;
 if(st=='choir'){const k=a.createBiquadFilter();k.type='peaking';k.frequency.value=820;k.Q.value=1.6;k.gain.value=9;k.connect(f);hd=k}
@@ -174,8 +174,8 @@ return{out,f,st,os:ns.concat(ex)}}
 function stopPad(p,fd){const t=AC.currentTime,g=p.out.gain;g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);g.linearRampToValueAtTime(0,t+fd);p.os.forEach(o=>{try{o.stop(t+fd+.2)}catch(e){}});setTimeout(()=>{try{p.out.disconnect()}catch(e){}},(fd+.6)*1000)}
 function padOn(){bus();if(pad)stopPad(pad,S.pf);pad=mkPad(S.pf);S.pad=true;wlock()}
 function padOff(){if(pad){stopPad(pad,S.pf);pad=null}S.pad=false;wlock()}
-function padKey(fd){if(pad){fd=fd||S.pf;stopPad(pad,fd);pad=mkPad(fd)}}
-function useSong(g){if(!g)return;S.key=S.pk=g.k;if(g.bpm)S.bpm=Math.min(200,Math.max(40,+g.bpm||S.bpm));padKey();if(window.snUse)window.snUse(g)}
+function padKey(fd){if(pad&&pad.loopKey!=null&&S.ps=='loop'&&window.LP&&LP.has(S.pk)&&pad.loopKey===S.pk)return;if(pad){fd=fd||S.pf;stopPad(pad,fd);pad=mkPad(fd)}}
+function useSong(g){if(!g)return;S.key=S.pk=g.k;if(g.bpm)S.bpm=Math.min(200,Math.max(40,+g.bpm||S.bpm));padKey();if(window.LP){LP.warm(g.k);const nx=SG[S.sg+1];if(nx)LP.warm(nx.k)}if(window.snUse)window.snUse(g)}
 async function wlock(){const want=S.pad||S.playing;try{if(want&&!PW&&navigator.wakeLock){PW=await navigator.wakeLock.request('screen');PW.addEventListener('release',()=>{PW=null})}else if(!want&&PW){await PW.release();PW=null}}catch(e){}}
 function pfollow(){const lo=[...S.pressed].filter(n=>n<60).sort((x,y)=>x-y);if(!lo.length)return;const r=lo[0]%12,ivs=new Set(lo.map(n=>(n-lo[0])%12)),q=ivs.has(4)?'major':ivs.has(3)?'minor':'neutral';if(r!=S.pk||q!=S.pc){S.pk=r;S.pc=q;padKey(Math.min(S.pf,1.5));if(S.tab=='pad')ui()}}
 // ---------- MIDI
@@ -209,12 +209,12 @@ function pRhythm(){const n=BEATS();return `<div class="card"><div class="row"><b
 <div class="ped" id="ped">🦶 Play the new chord, THEN lift and re-press the pedal</div></div>`}
 function pPad(){const R=[0,7,2,9,4,11,6,1,8,3,10,5];return `<div class="card"><div class="ring${S.pad?' play':''}">${R.map((p,i)=>{const g=i/12*2*Math.PI-Math.PI/2;return `<button class="rk${p==S.pk?' on':''}" data-a="pk${p}" style="left:${(50+42*Math.cos(g)).toFixed(1)}%;top:${(50+42*Math.sin(g)).toFixed(1)}%">${N[p]}</button>`}).join('')}<button class="core" data-a="pad"><b>${N[S.pk]}${S.pc=='minor'?'m':''}</b><small>${S.pad?'Playing · tap to fade out':'Tap to start pad'}</small></button></div>
 <div class="mut">Chord</div><div class="row">${[['neutral','Neutral'],['major','Major'],['minor','Minor']].map(x=>tg('pc_'+x[0],S.pc==x[0],x[1],'Pad chord')).join('')}</div>
-<div class="mut">Sound</div><div class="row">${[['warm','Warm'],['shimmer','Shimmer'],['choir','Choir']].map(x=>tg('ps_'+x[0],S.ps==x[0],x[1],'Pad sound')).join('')}</div>
+<div class="mut">Sound</div><div class="row">${[['warm','Warm'],['shimmer','Shimmer'],['choir','Choir'],['loop','My loops']].map(x=>tg('ps_'+x[0],S.ps==x[0],x[1],'Pad sound')).join('')}</div>
 <div class="mut">Volume</div><input type="range" min="0" max="1" step=".01" value="${S.pv}" id="pv">
 <div class="mut">Fade between keys: <b id="pfl">${S.pf}s</b></div><input type="range" min="1" max="10" step=".5" value="${S.pf}" id="pf">
 <div class="mut">Brightness</div><input type="range" min="0" max="1" step=".01" value="${S.pb}" id="pb">
 <div class="row">${tg('pfol',S.pfol,'Pad follows left hand','Notes below middle C set the pad key and chord')}${tg('lr',S.lr,'Click left, pad right','Click in one ear, pad in the other')}</div>
-<p class="mut">Neutral leaves out the 3rd, so it fits under major and minor chords. Pad follows left hand needs the keyboard connected.</p></div>`}
+<p class="mut">Neutral leaves out the 3rd, so it fits under major and minor chords. Pad follows left hand needs the keyboard connected.</p></div>${window.LP?LP.card():''}`}
 const PC={C:0,'C#':1,Db:1,D:2,'D#':3,Eb:3,E:4,F:5,'F#':6,Gb:6,G:7,'G#':8,Ab:8,A:9,'A#':10,Bb:10,B:11};
 const CH=s=>(s||'').split(/[\s|]+/).filter(Boolean),shf=g=>g.k-g.o;
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -293,7 +293,7 @@ document.addEventListener('input',e=>{const g=SG[S.si],id=e.target.id;if(!g||!['
 document.addEventListener('change',e=>{const g=SG[S.si];if(e.target.id=='sO'){g.o=+e.target.value;sv();ui()}if(e.target.id=='sK'){g.k=+e.target.value;sv();ui()}});
 document.addEventListener('keydown',e=>{if($('stage').hidden||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;if(['ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();nx()}else if(['ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();pv2()}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='visible')wlock()});
-build();ui();try{if(localStorage.getItem('wk_midi'))midi()}catch(e){}(function(){var s=document.createElement('script');s.src='snd.js';document.body.appendChild(s)})();
+build();ui();try{if(localStorage.getItem('wk_midi'))midi()}catch(e){}(function(){var s=document.createElement('script');s.src='snd.js';document.body.appendChild(s);var l=document.createElement('script');l.src='loops.js';document.body.appendChild(l)})();
 </script></body></html>
 
 </body></html>
