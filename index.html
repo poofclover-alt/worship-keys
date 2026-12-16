@@ -85,7 +85,7 @@ header{padding:6px 0}#cur{font-size:20px;padding:2px}#hint{padding:8px;font-size
 @media(max-height:820px){button,select{min-height:40px}.kb{height:140px}.wk{height:140px}.bk{height:86px}}
 #tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;gap:0;overflow:visible;background:var(--card);border-top:1px solid var(--bd);padding:3px 4px calc(3px + env(safe-area-inset-bottom,0px));box-shadow:0 -2px 10px #0002}
 #tabs button{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;min-height:48px;padding:2px 0;border:0;background:transparent;border-radius:10px;font-size:11px;line-height:1.15}
-#tabs .ti{font-size:19px;line-height:1.1}#tabs .tl{font-weight:600}
+#opts[hidden]{display:none!important}body.nokb #kbw,body.nokb #cur,body.nokb #hint,body.nokb #tips,body.nokb header .kr{display:none!important}#tabs .ti{font-size:19px;line-height:1.1}#tabs .tl{font-weight:600}
 #tabs button.on{background:color-mix(in srgb,var(--ac) 16%,transparent);color:var(--ac)}
 main#panel{padding-bottom:calc(66px + env(safe-area-inset-bottom,0px))}
 @media (orientation:landscape) and (max-height:540px){
@@ -102,6 +102,7 @@ main#panel{grid-column:2;grid-row:4/7;overflow-y:auto;min-height:0;padding:0 0 8
 #panel .card{padding:8px 10px;margin:0 0 8px}#panel button,#panel select{min-height:38px}
 #tabs{top:0;bottom:0;right:auto;width:64px;flex-direction:column;justify-content:space-evenly;border-top:0;border-right:1px solid var(--bd);padding:calc(4px + env(safe-area-inset-top,0px)) 3px 4px calc(3px + env(safe-area-inset-left,0px));box-shadow:2px 0 10px #0002}
 #tabs button{flex:0 1 auto;min-height:44px;font-size:10px}
+body.nokb main#panel{grid-column:1/-1;grid-row:2/7}
 }
 </style></head><body>
 <header><h1>🎹 Worship Keys</h1><button data-a="sn_perf" title="Perform: your patches as big buttons" style="margin-left:auto">🎛 Perform</button><button data-a="sn_fs" title="Full screen" aria-label="Full screen">⛶</button><div class="kr"><button data-a="tr" data-v="-1" title="Transpose down 1 semitone">▼</button><select id="ks" title="Choose your key"></select><button data-a="tr" data-v="1" title="Transpose up 1 semitone">▲</button></div></header>
@@ -138,7 +139,7 @@ cs.sort((a,b)=>sc(a)-sc(b));const b=cs[0];return{ns:b.ns,inv:b.inv,f:b.ns.length
 function chain(){const v=[];S.prog.forEach((c,i)=>v.push(voice(c,v[i-1])));return v}
 function disp(){const E={rh:[],lh:[],ghost:[],stay:[]};let c,v,nx;
 if(S.tab=='chords'){c=S.lib;v=voice(c,null,S.lib.inv)}
-else if(S.tab=='pad'||S.tab=='set'||S.tab=='snd')return E;
+else if(S.tab=='pad'||S.tab=='set'||S.tab=='snd'||S.tab=='setup')return E;
 else{const vs=chain();if(!vs.length)return E;c=S.prog[S.step];v=vs[S.step];nx=vs[(S.step+1)%vs.length]}
 const r=(S.key+c.off)%12;
 return{rh:v.ns.map((m,i)=>({m,f:v.f[i]})),lh:[{m:36+r,f:5},{m:43+r,f:2}],ghost:nx?nx.ns.filter(m=>!v.ns.includes(m)):[],stay:nx?v.ns.filter(m=>nx.ns.includes(m)):[]}}
@@ -205,7 +206,7 @@ function onm(e){if(window.sndMidi)window.sndMidi(e.data);const[s,n,v]=e.data,c=s
 function checkWait(){if(!(S.lights&&S.wait&&S.armed)||!['prog','rhythm'].includes(S.tab)||S.playing||!S.prog.length)return;const pp=new Set([...S.pressed].map(x=>x%12)),d=disp();if(d.rh.length&&d.rh.every(x=>pp.has(x.m%12))){S.armed=false;setTimeout(()=>go((S.step+1)%S.prog.length),400)}}
 function go(i){S.step=i;ui()}
 // ---------- UI
-function curTxt(){if(S.tab=='chords')return 'Chord: '+nm(S.lib,voice(S.lib,null,S.lib.inv));if(S.tab=='set')return 'Setlist';if(S.tab=='snd')return 'Sounds';if(S.tab=='pad')return 'Pad: '+N[S.pk]+(S.pc=='minor'?'m':'')+(S.pad?' · playing':'');if(!S.prog.length)return 'Build a progression below';const vs=chain(),n=vs.length;return 'Now: '+nm(S.prog[S.step],vs[S.step])+(n>1?'  →  '+nm(S.prog[(S.step+1)%n],vs[(S.step+1)%n]):'')}
+function curTxt(){if(S.tab=='chords')return 'Chord: '+nm(S.lib,voice(S.lib,null,S.lib.inv));if(S.tab=='set')return 'Setlist';if(S.tab=='snd')return 'Sounds';if(S.tab=='setup')return 'Setup';if(S.tab=='pad')return 'Pad: '+N[S.pk]+(S.pc=='minor'?'m':'')+(S.pad?' · playing':'');if(!S.prog.length)return 'Build a progression below';const vs=chain(),n=vs.length;return 'Now: '+nm(S.prog[S.step],vs[S.step])+(n>1?'  →  '+nm(S.prog[(S.step+1)%n],vs[(S.step+1)%n]):'')}
 const tg=(a,on,t,tip)=>`<button class="${on?'on':''}" data-a="${a}" title="${tip}">${t}</button>`;
 function pChords(){const L=S.lib,n=T[L.type].length;if(L.inv>=n)L.inv=0;const d=disp(),rh=d.rh.map(x=>N[x.m%12]+' ('+x.f+')').join('  ');
 return `<div class="card"><div class="mut">Root note</div><div class="row">${N.map((_,o)=>tg('lroot'+o,L.off==o,N[(S.key+o)%12],'Choose chord root')).join('')}</div>
@@ -248,8 +249,9 @@ return `<div class="card"><div class="row">${SG.map((s,i)=>`<button class="${i==
 <textarea id="sC" rows="3" placeholder="Chords, e.g. C G Am7 F/A">${esc(g.ch)}</textarea>
 <div class="mut">Type the chords in the original key, with spaces between them.</div>
 <div class="mut" style="margin-top:8px">You will play:</div><div id="sp" style="font-size:20px;font-weight:700">${esc(CH(g.ch).map(c=>tp(c,shf(g),g.k)).join('   '))}</div></div>
+${window.snScenes?window.snScenes(g):''}
 <div class="row"><button class="on" data-a="sstage" style="flex:1">▶ Stage mode</button><button data-a="sload">Load key + tempo</button><button data-a="sprac">Practice this</button></div>
-<div class="row"><button data-a="sup">↑</button><button data-a="sdn">↓</button><button data-a="sdel">Delete song</button></div>${window.snAct?`<div class="row"><button data-a="sn_savesong">Save current sound to this song</button><span class="mut">${g.sn?esc(window.snName(g.sn)):'No sound saved'}</span></div>${window.snScenes?window.snScenes(g):''}`:''}`}
+<div class="row" style="justify-content:space-between"><span class="row"><button data-a="sup" aria-label="Move song up">↑ Move up</button><button data-a="sdn" aria-label="Move song down">↓ Move down</button></span><button data-a="sdel">Delete song</button></div>`}
 let WL=null;async function wl(){try{WL=await navigator.wakeLock.request('screen')}catch(x){}}
 function stage(on){$('stage').hidden=!on;if(on){wl();draw()}else{try{WL&&WL.release()}catch(x){}WL=null}}
 document.addEventListener('visibilitychange',()=>{if(!$('stage').hidden&&document.visibilityState=='visible')wl()});
@@ -259,9 +261,9 @@ function nx(){const n=CH(SG[S.sg].ch).length;if(S.ci<n-1)S.ci++;else if(S.sg<SG.
 function pv2(){if(S.ci>0)S.ci--;else if(S.sg>0){S.sg--;S.ci=Math.max(0,CH(SG[S.sg].ch).length-1);useSong(SG[S.sg])}draw()}
 function ui(){$('ks').value=S.key;$('cur').textContent=curTxt();
 $('hint').style.display=S.hint?'block':'none';$('hint').innerHTML='👋 <b>Start here:</b> 1) pick a key above 2) pick a chord or progression 3) copy the numbers on the keys. <span style="color:var(--rh)"><b>Blue R</b></span> = right hand, <span style="color:var(--lh)"><b>Orange L</b></span> = left hand. <button data-a="hint" style="min-height:32px">Got it</button>';
-$('opts').innerHTML=tg('ov',S.ov,'Scale numbers','Show scale degrees on the keys')+(S.ov?`<button data-a="ovm">${{d:'1–7',n:'A–G',b:'Both'}[S.ovm]}</button>`:'')+tg('split',S.split,'Split keys','Left of the divider = bass, right = chords')+tg('lights',S.lights,'MIDI lights','Light up keys as you play your keyboard')+(S.lights?tg('wait',S.wait,'Wait for me','Move to the next chord when you play this one'):'')+'<button data-a="sl" title="Scroll to left hand (orange)">◀ Left hand</button><button data-a="sr" title="Scroll to right hand (blue)">Right hand ▶</button><button data-a="midi" title="Connect your USB keyboard">🎹 Connect keyboard</button><span class="mut">'+S.mm+'</span>';
-$('tabs').innerHTML=[['chords','Chords','🎹'],['prog','Practice','🎯'],['set','Setlist','📋'],['snd','Sounds','🎚'],['rhythm','Rhythm','🥁'],['pad','Pad','☁']].map(t=>tg('t_'+t[0],S.tab==t[0],`<span class=ti>${t[2]}</span><span class=tl>${t[1]}</span>`,t[1])).join('');
-S.trh='';$('panel').innerHTML={chords:pChords,prog:pProg,set:pSet,rhythm:pRhythm,pad:pPad,snd:()=>window.pSnd?window.pSnd():'<div class="card">Sounds could not load. Reload the page.</div>'}[S.tab]();$('tips').innerHTML=S.tab=='prog'?(S.trh||''):'';kbUpdate()}
+$('opts').hidden=!(S.tab=='chords'||S.tab=='prog');document.body.classList.toggle('nokb',['set','snd','setup','pad'].includes(S.tab));$('opts').innerHTML=tg('ov',S.ov,'Scale numbers','Show scale degrees on the keys')+(S.ov?`<button data-a="ovm">${{d:'1–7',n:'A–G',b:'Both'}[S.ovm]}</button>`:'')+tg('split',S.split,'Split keys','Left of the divider = bass, right = chords')+tg('lights',S.lights,'MIDI lights','Light up keys as you play your keyboard')+(S.lights?tg('wait',S.wait,'Wait for me','Move to the next chord when you play this one'):'')+'<button data-a="sl" title="Scroll to left hand (orange)">◀ Left hand</button><button data-a="sr" title="Scroll to right hand (blue)">Right hand ▶</button>'+(/^🟢/.test(S.mm||'')?'':'<button data-a="midi" title="Connect your USB keyboard">🎹 Connect keyboard</button>')+'<span class="mut">'+S.mm+'</span>';
+$('tabs').innerHTML=[['chords','Chords','🎹'],['prog','Practice','🎯'],['set','Setlist','📋'],['snd','Sounds','🎚'],['rhythm','Rhythm','🥁'],['pad','Pad','☁'],['setup','Setup','⚙']].map(t=>tg('t_'+t[0],S.tab==t[0],`<span class=ti>${t[2]}</span><span class=tl>${t[1]}</span>`,t[1])).join('');
+S.trh='';$('panel').innerHTML={chords:pChords,prog:pProg,set:pSet,rhythm:pRhythm,pad:pPad,setup:()=>window.pSetup?window.pSetup():'<div class="card">Setup could not load. Reload the page.</div>',snd:()=>window.pSnd?window.pSnd():'<div class="card">Sounds could not load. Reload the page.</div>'}[S.tab]();$('tips').innerHTML=S.tab=='prog'?(S.trh||''):'';kbUpdate()}
 function act(a,b){let m;
 if(a=='tr'){S.key=(S.key+ +b+12)%12;S.pk=S.key;padKey()}
 else if(a=='hint')S.hint=false;

@@ -69,7 +69,7 @@
     try {
       var st = document.getElementById('stage');
       if (st && !st.hidden && typeof draw === 'function') draw();
-      if (typeof S !== 'undefined' && S.tab === 'snd' && typeof ui === 'function') ui();
+      if (typeof S !== 'undefined' && (S.tab === 'snd' || S.tab === 'setup') && typeof ui === 'function') ui();
       perfDraw();
     } catch (e) {}
   }
@@ -616,19 +616,20 @@
     });
     return h + '</div>';
   }
-  window.pSnd = function () {
+  window.pSetup = function () { return window.pSnd('setup'); };
+  window.pSnd = function (mode) {
     var c = SN.cfg, h = '', chip;
     if (SN.status === 'ready') chip = '<span class="sn-chip ok"><i></i>' + esc(SN.name) + ' · ' + SN.presets.length + ' patches · ' + (SN.size / 1048576).toFixed(1) + ' MB</span>';
     else if (SN.status === 'loading') chip = '<span class="sn-chip busy"><i></i>' + esc(SN.msg || 'Loading') + '</span>';
     else if (SN.status === 'error') chip = '<span class="sn-chip bad"><i></i>' + esc(SN.msg) + '</span>';
     else chip = '<span class="sn-chip"><i></i>No SoundFont loaded</span>';
-    h += '<div class="card"><div class="row" style="justify-content:space-between"><b>Sunday safety</b></div>' +
+    var su = placeCard();
+    su += '<div class="card"><div class="row" style="justify-content:space-between"><b>Connect and check</b></div>' +
       '<p class="mut">' + esc(SN.fsMsg || healthTxt()) + '</p>' +
-      '<div class="row"><button data-a="sn_fs">' + (isFs() ? 'Exit full screen' : 'Full screen') + '</button><button data-a="sn_check">Soundcheck tone</button><button data-a="sn_panic">Panic: stop stuck notes</button>' +
+      '<div class="row"><button data-a="midi">\uD83C\uDFB9 Connect keyboard</button><button data-a="sn_check">Soundcheck tone</button><button data-a="sn_panic">Panic: stop stuck notes</button>' +
       '<button class="' + (PO ? 'on' : '') + '" data-a="sn_phoneoff">' + (PO ? 'Phone muted. Tap to unmute' : 'Mute phone') + '</button></div>' +
       '<p class="mut">Mute phone silences everything the phone plays. The keyboard keeps playing its own sound. A volume limiter protects the speakers from loud peaks.</p></div>';
-    h += placeCard();
-    h += '<div class="card"><b>Buttons and pedals · ' + (SN.place === 'church' ? 'Church (Roland)' : 'Home (P-525)') + '</b><p class="mut">Pick a job, tap Learn, then press a button or pedal on the keyboard. Foot switches and keyboard buttons that send a CC or a program change work. Piano keys do not.</p>' +
+    su += '<div class="card"><b>Buttons and pedals · ' + (SN.place === 'church' ? 'Church (Roland)' : 'Home (P-525)') + '</b><p class="mut">Pick a job, tap Learn, then press a button or pedal on the keyboard. Foot switches and keyboard buttons that send a CC or a program change work. Piano keys do not.</p>' +
       MACT.map(function (x) {
         var m = SN.map[x[0]], on = SN.mlearn === x[0];
         return '<div class="row" style="justify-content:space-between"><span>' + x[1] + '<br><small class="mut">' + esc(mname(m)) + '</small></span><span class="row"><button class="' + (on ? 'on' : '') + '" data-a="sn_ml" data-v="' + x[0] + '">' + (on ? 'Press it now' : 'Learn') + '</button>' + (m ? '<button data-a="sn_mc" data-v="' + x[0] + '" aria-label="Clear ' + esc(x[1]) + '">Clear</button>' : '') + '</span></div>';
@@ -677,7 +678,7 @@
         '<p class="mut">' + msg + ' This is the phone\'s estimate. It leaves out the USB cable, and Bluetooth speakers or earbuds add more.</p>' +
         '<div class="row"><button data-a="sn_test">Play a test chord</button><button data-a="sn_lat">Measure again</button></div></div>';
     }
-    h += '<div class="card"><div class="row" style="justify-content:space-between"><b>My patches</b><button class="on" data-a="sn_perf">Perform</button></div>' +
+    h += '<div class="card"><div class="row" style="justify-content:space-between"><b>My patches</b></div>' +
       '<p class="mut">Set a sound above, name it, and save it here. <b>Perform</b> shows your patches as big buttons with Next and Prev, like MainStage.</p>';
     SN.pat.forEach(function (p, i) {
       h += '<div class="row" style="justify-content:space-between"><span>' + (i === SN.pcur ? '\u25B6 ' : '') + '<b>' + esc(p.n) + '</b><br><small class="mut">' + esc(patDesc(p)) + '</small></span>' +
@@ -685,7 +686,7 @@
         '<button data-a="sn_patupd" data-v="' + i + '">Update</button><button data-a="sn_patdel" data-v="' + i + '">Delete</button></span></div>';
     });
     h += '<div class="row"><input type="text" id="snPn" placeholder="Patch name, e.g. Soft pad" maxlength="30"><button data-a="sn_patsave">Save current sound</button></div></div>';
-    h += backupCard();
+    if (mode === 'setup') return su + backupCard();
     return h;
   };
   window.snAct = function (a, b) {
@@ -752,7 +753,7 @@
     else if (a === 'sn_test') { testSound(); return; }
     else if (a === 'sn_savesong') { var g = SG[S.si]; if (g) { g.sn = snap(); sv(); } }
     refresh();
-    if (typeof S !== 'undefined' && S.tab !== 'snd' && typeof ui === 'function') ui();
+    if (typeof S !== 'undefined' && S.tab !== 'snd' && S.tab !== 'setup' && typeof ui === 'function') ui();
   };
 
   /* ---------- inputs ---------- */
