@@ -12,7 +12,7 @@
   var SN = {
     status: 'idle', msg: '', name: '', size: 0, presets: [], meta: null, saveFail: false,
     synth: null, bus: null, pan: null, mod: null, held: new Map(), learn: false,
-    cfg: { init: false, on: true, mode: 'single', a: null, b: null, va: 0.9, vb: 0.7, vm: 0.9, split: 60 }
+    cfg: { init: false, on: true, mode: 'single', a: null, b: null, c: null, d: null, va: 0.9, vb: 0.7, vc: 0.6, vd: 0.6, vm: 0.9, split: 60, mu: [0, 0, 0, 0], so: [0, 0, 0, 0], pn: [0, 0, 0, 0] }
   };
   SN.map = {}; SN.mlearn = null;
   window.SNdbg = SN;
@@ -81,9 +81,34 @@
     if (!SN.synth || SN.status !== 'ready') return;
     var c = SN.cfg;
     releaseHeld();
-    selCh(0, c.a); selCh(1, c.b);
-    SN.synth.controllerChange(0, 7, Math.round(c.va * 127));
-    SN.synth.controllerChange(1, 7, Math.round(c.vb * 127));
+    sendAll();
+  }
+  /* four slots: A and B follow the mode (switch, layer, split); C and D always layer on top */
+  var SLOT = ['a', 'b', 'c', 'd'];
+  function sendAll() {
+    var c = SN.cfg;
+    SLOT.forEach(function (k, i) { selCh(i, c[k]); });
+    levels();
+  }
+  function levels() {
+    if (!SN.synth) return;
+    var c = SN.cfg;
+    SLOT.forEach(function (k, i) {
+      SN.synth.controllerChange(i, 7, Math.round((c['v' + k] == null ? 0.6 : c['v' + k]) * 127));
+      SN.synth.controllerChange(i, 10, Math.max(0, Math.min(127, Math.round(64 + ((c.pn && c.pn[i]) || 0) * 63))));
+    });
+  }
+  function allowed(ch) {
+    var c = SN.cfg, so = c.so || [], mu = c.mu || [];
+    return so.some(Boolean) ? !!so[ch] : !mu[ch];
+  }
+  function pruneHeld() {
+    if (!SN.synth) return;
+    SN.held.forEach(function (chs, n) {
+      var keep = [];
+      chs.forEach(function (ch) { if (allowed(ch)) keep.push(ch); else SN.synth.noteOff(ch, n); });
+      if (keep.length) SN.held.set(n, keep); else SN.held['delete'](n);
+    });
   }
   function route(n) {
     var c = SN.cfg, o = [];
@@ -92,7 +117,9 @@
     else if (c.mode === 'layer') { if (c.a) o.push(0); if (c.b) o.push(1); }
     else if (n < c.split) { if (c.a) o.push(0); }
     else if (c.b) o.push(1);
-    return o;
+    if (c.c) o.push(2);
+    if (c.d) o.push(3);
+    return o.filter(allowed);
   }
   function playNote(n, v) {
     var chs = route(n);
@@ -328,20 +355,22 @@
     try { var st = document.getElementById('stage'); return (st && !st.hidden) ? SG[S.sg] : SG[S.si]; } catch (e) { return null; }
   }
   function snap2() { var o = snap(); o.pad = !!(typeof S !== 'undefined' && S.pad); return o; }
+  function loadSnap(s) {
+    var c = SN.cfg, ok = SN.status === 'ready';
+    c.mode = s.mode; c.va = s.va; c.vb = s.vb; c.split = s.split;
+    c.vc = s.vc == null ? 0.6 : s.vc; c.vd = s.vd == null ? 0.6 : s.vd;
+    SLOT.forEach(function (k) { c[k] = ok ? ref(find(s[k])) : (s[k] || null); });
+    c.mu = (s.mu || [0, 0, 0, 0]).slice(0, 4); c.so = (s.so || [0, 0, 0, 0]).slice(0, 4); c.pn = (s.pn || [0, 0, 0, 0]).slice(0, 4);
+  }
   function useSnap(s, keep) {
-    SN.cfg.mode = s.mode; SN.cfg.va = s.va; SN.cfg.vb = s.vb; SN.cfg.split = s.split;
-    SN.cfg.a = SN.status === 'ready' ? ref(find(s.a)) : s.a;
-    SN.cfg.b = SN.status === 'ready' ? ref(find(s.b)) : s.b;
+    loadSnap(s);
     csave();
     if (keep) applyKeep(); else apply();
   }
   /* switching a scene keeps notes that are still ringing: only new notes use the new sound */
   function applyKeep() {
     if (!SN.synth || SN.status !== 'ready') return;
-    var c = SN.cfg;
-    selCh(0, c.a); selCh(1, c.b);
-    SN.synth.controllerChange(0, 7, Math.round(c.va * 127));
-    SN.synth.controllerChange(1, 7, Math.round(c.vb * 127));
+    sendAll();
   }
   function goScene(g, i, keep, nopad) {
     var sc = g && g.sc && g.sc[i];
@@ -469,20 +498,20 @@
   });
 
   /* ---------- songs ---------- */
-  function snap() { return JSON.parse(JSON.stringify({ mode: SN.cfg.mode, a: SN.cfg.a, b: SN.cfg.b, va: SN.cfg.va, vb: SN.cfg.vb, split: SN.cfg.split })); }
+  function snap() { var c = SN.cfg; return JSON.parse(JSON.stringify({ mode: c.mode, a: c.a, b: c.b, c: c.c, d: c.d, va: c.va, vb: c.vb, vc: c.vc, vd: c.vd, split: c.split, mu: c.mu, so: c.so, pn: c.pn })); }
   window.snUse = function (g) {
     if (g && g.sc && g.sc.length) { goScene(g, 0, !!SN.keep, true); refresh(); return; }
     if (!g || !g.sn) return;
-    var s = g.sn;
-    SN.cfg.mode = s.mode; SN.cfg.va = s.va; SN.cfg.vb = s.vb; SN.cfg.split = s.split;
-    SN.cfg.a = SN.status === 'ready' ? ref(find(s.a)) : s.a;
-    SN.cfg.b = SN.status === 'ready' ? ref(find(s.b)) : s.b;
+    loadSnap(g.sn);
     csave(); apply(); refresh();
   };
   window.snName = function (s) {
     if (!s) return '';
     var m = { single: '', layer: ' layered with ', split: ' | ' };
-    return (s.a ? s.a.n : 'piano only') + (s.mode !== 'single' ? m[s.mode] + (s.b ? s.b.n : 'piano only') : '');
+    var x = (s.a ? s.a.n : 'piano only') + (s.mode !== 'single' ? m[s.mode] + (s.b ? s.b.n : 'piano only') : '');
+    if (s.c) x += ' + ' + s.c.n;
+    if (s.d) x += ' + ' + s.d.n;
+    return x;
   };
   window.snBtn = function () {
     var h = '';
@@ -510,7 +539,7 @@
   }
   function optsFor(key) {
     var cur = find(SN.cfg[key]), multi = SN.presets.some(function (p) { return p.b !== SN.presets[0].b; });
-    return '<option value="">None (the piano plays this part)</option>' + SN.presets.map(function (p, i) {
+    return '<option value="">' + (key === 'c' || key === 'd' ? 'None' : 'None (the piano plays this part)') + '</option>' + SN.presets.map(function (p, i) {
       return '<option value="' + i + '"' + (cur === p ? ' selected' : '') + '>' + esc((multi ? p.b + ' / ' : '') + pad3(p.p + 1) + '  ' + p.n) + '</option>';
     }).join('');
   }
@@ -519,6 +548,29 @@
       '<select id="snS_' + key + '" aria-label="' + esc(title) + ' patch">' + optsFor(key) + '</select>' +
       '<label class="mut" for="snV_' + key + '">Volume</label>' +
       '<input type="range" id="snV_' + key + '" min="0" max="1" step=".01" value="' + SN.cfg['v' + key] + '"></div>';
+  }
+  function slotName(i) {
+    var c = SN.cfg;
+    if (i === 0) return c.mode === 'split' ? 'Left hand' : c.mode === 'layer' ? 'Patch 1' : 'Patch';
+    if (i === 1) return c.mode === 'split' ? 'Right hand' : 'Patch 2';
+    return i === 2 ? 'Extra layer C' : 'Extra layer D';
+  }
+  function mixer() {
+    var c = SN.cfg, h = '<div class="card"><b>Mixer and extra layers</b><p class="mut">Layers C and D play on top of whatever you picked above, in every mode. M mutes a sound. S plays only that sound. Pan moves it left or right.</p>';
+    SLOT.forEach(function (k, i) {
+      var used = i < 2 ? (i === 0 ? true : c.mode !== 'single') : true;
+      if (!used) return;
+      h += '<div class="sn-slot"><div class="t"><span>' + slotName(i) + '</span>' +
+        '<span class="row" style="gap:6px"><button class="' + (c.mu[i] ? 'on' : '') + '" data-a="sn_mu" data-v="' + i + '" aria-label="Mute">M</button>' +
+        '<button class="' + (c.so[i] ? 'on' : '') + '" data-a="sn_so" data-v="' + i + '" aria-label="Solo">S</button></span></div>';
+      if (i >= 2) {
+        h += '<select id="snS_' + k + '" aria-label="' + slotName(i) + ' patch">' + optsFor(k) + '</select>' +
+          '<label class="mut" for="snV_' + k + '">Volume</label><input type="range" id="snV_' + k + '" min="0" max="1" step=".01" value="' + (c['v' + k] == null ? 0.6 : c['v' + k]) + '">';
+      }
+      h += '<label class="mut" for="snP_' + k + '">Pan: ' + (c.pn[i] < -0.05 ? 'left' : c.pn[i] > 0.05 ? 'right' : 'center') + '</label>' +
+        '<input type="range" id="snP_' + k + '" min="-1" max="1" step=".05" value="' + (c.pn[i] || 0) + '"></div>';
+    });
+    return h + '</div>';
   }
   window.pSnd = function () {
     var c = SN.cfg, h = '', chip;
@@ -566,6 +618,7 @@
       }
       h += '<p class="mut">Pick <b>None</b> for a part you want the P-525 to play by itself, such as the piano.</p>' +
         '<div class="mut" style="margin-top:6px">Phone volume</div><input type="range" id="snV_m" min="0" max="1" step=".01" value="' + c.vm + '"></div>';
+      h += mixer();
       var L = latency(), msg, col, w;
       if (!L) { msg = 'Play something first to measure.'; col = 'var(--mut)'; w = 0; }
       else {
@@ -612,6 +665,8 @@
     if (a === 'sn_load') { loadSaved(); return; }
     if (a === 'sn_forget') { forget(); return; }
     if (a === 'sn_mode') { SN.cfg.mode = b; csave(); apply(); }
+    else if (a === 'sn_mu') { SN.cfg.mu[+b] = SN.cfg.mu[+b] ? 0 : 1; csave(); pruneHeld(); }
+    else if (a === 'sn_so') { SN.cfg.so[+b] = SN.cfg.so[+b] ? 0 : 1; csave(); pruneHeld(); }
     else if (a === 'sn_mute') { setOn(!SN.cfg.on); }
     else if (a === 'sn_sp') { SN.cfg.split = Math.max(36, Math.min(96, SN.cfg.split + (+b))); csave(); releaseHeld(); }
     else if (a === 'sn_learn') { SN.learn = !SN.learn; }
@@ -652,7 +707,7 @@
   document.addEventListener('change', function (e) {
     var id = e.target.id;
     if (id === 'snF') { var f = e.target.files && e.target.files[0]; if (f) { loadFile(f); } e.target.value = ''; }
-    else if (id === 'snS_a' || id === 'snS_b') {
+    else if (/^snS_[abcd]$/.test(id)) {
       var k = id.slice(-1), v = e.target.value;
       SN.cfg[k] = v === '' ? null : ref(SN.presets[+v]);
       csave(); apply();
@@ -660,9 +715,12 @@
   });
   document.addEventListener('input', function (e) {
     var id = e.target.id, v = +e.target.value;
-    if (id === 'snV_a' || id === 'snV_b') {
+    if (/^snV_[abcd]$/.test(id)) {
       var k = id.slice(-1); SN.cfg['v' + k] = v; csave();
-      if (SN.synth) SN.synth.controllerChange(k === 'a' ? 0 : 1, 7, Math.round(v * 127));
+      if (SN.synth) SN.synth.controllerChange(SLOT.indexOf(k), 7, Math.round(v * 127));
+    } else if (/^snP_[abcd]$/.test(id)) {
+      var i2 = SLOT.indexOf(id.slice(-1)); SN.cfg.pn[i2] = v; csave(); levels();
+      var lb = e.target.previousElementSibling; if (lb) lb.textContent = 'Pan: ' + (v < -0.05 ? 'left' : v > 0.05 ? 'right' : 'center');
     } else if (id === 'snV_m') {
       SN.cfg.vm = v; csave();
       if (SN.bus && SN.cfg.on) SN.bus.gain.setTargetAtTime(v, AC.currentTime, 0.05);
