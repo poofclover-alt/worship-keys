@@ -255,7 +255,10 @@
         if (i >= 0 && i < g.sc.length) goScene(g, i, true);
       }
       refresh();
-    } else if (k === 'chn' || k === 'chp') { if (live) { if (k === 'chn') nx(); else pv2(); } }
+    } else if (k === 'chn' || k === 'chp') {
+      if (SN.perf) { chordStep(k === 'chn' ? 1 : -1); }
+      else if (live) { if (k === 'chn') nx(); else pv2(); }
+    }
     else if (k === 'pad') { if (S.pad) padOff(); else padOn(); refresh(); }
     else if (k === 'pan') panic();
     else if (k === 'mut') { phoneOff(); refresh(); }
@@ -483,6 +486,13 @@
     });
     return rows ? '<div class="pf-mix">' + rows + '</div>' : '';
   }
+  /* the song's chords, as she will play them (transposed to the singer's key) */
+  function songChords(g) { try { return CH(g.ch).map(function (c) { return tp(c, shf(g), g.k); }); } catch (e) { return []; } }
+  function chordStep(d) {
+    var n = songChords(SG[S.sg] || {}).length; if (!n) return;
+    S.ci = Math.max(0, Math.min(n - 1, (S.ci || 0) + d)); perfDraw();
+  }
+  window.snPerfSong = function (i) { songGo(i); SN.perf = true; perfDraw(); try { wl(); } catch (e) {} };
   function perfDraw() {
     var el = perfEl();
     el.hidden = !SN.perf;
@@ -498,6 +508,10 @@
     h += '<div class="pf-st">' + esc(N[g.k] || '') + ' \u00B7 ' + esc(String(g.bpm || '')) + ' BPM \u00B7 ' + esc(upNext()) + '</div>';
     h += '<div class="pf-now"><div class="pf-n">' + esc(cur ? cur.n : (g.t || 'Song')) + '</div><div class="pf-d">' +
       esc(cur ? window.snName(cur.s) + (cur.s.pad ? ' + pad' : '') : 'No scenes for this song. Add them in the Setlist tab.') + '</div></div>';
+    var cs = songChords(g);
+    if (cs.length) h += '<div class="pf-ch" aria-label="Chords">' + cs.map(function (c, i) {
+      return '<button class="' + (i === (S.ci || 0) ? 'on' : '') + '" data-a="sn_ci" data-v="' + i + '">' + esc(c) + '</button>';
+    }).join('') + '</div>';
     h += pfMix();
     h += '<div class="pf-vol"><label for="pfVol">Phone volume</label><input type="range" id="pfVol" min="0" max="1" step=".01" value="' + SN.cfg.vm + '"></div></div>';
     if (sc.length) {
@@ -523,6 +537,7 @@
       '.pf-list{flex:1;overflow:auto;display:flex;flex-direction:column;gap:8px;padding-bottom:8px}' +
       '.pf-b{min-height:64px;text-align:left;font-size:20px;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:6px 14px;flex:none}.pf-b small{font-size:13px;opacity:.85}' +
       '.pf-sg{display:flex;gap:8px;align-items:center}.pf-sg select{flex:1;min-width:0}.pf-vol{padding:6px 0}.pf-vol label{font-size:13px;color:var(--mut)}.pf-f{display:flex;gap:10px;padding:10px 0 16px}.pf-f button{flex:1;min-height:72px;font-size:22px}' +
+      '.pf-ch{display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 8px}.pf-ch button{min-height:46px;min-width:56px;padding:0 12px;font-size:22px;font-weight:800}' +
       '.pf-body{flex:1;min-height:0;display:flex;flex-direction:column}.pf-left{flex:none}' +
       '.pf-mix{display:flex;flex-direction:column;gap:2px;padding:4px 0}.pf-mx{display:flex;align-items:center;gap:8px}.pf-mx button{min-height:36px;width:40px;padding:0}.pf-mx span{flex:0 0 32%;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pf-mx input{flex:1;min-height:30px}' +
       '@media (orientation:landscape) and (max-height:540px){' +
@@ -697,11 +712,12 @@
       SN.perf = true;
       var g0 = SG[S.sg];
       if (g0 && SN.scFor !== g0) { useSong(g0); if (g0.sc && g0.sc.length) goScene(g0, 0, false); }
-      perfDraw(); return;
+      perfDraw(); try { wl(); } catch (e) {} return;
     }
     if (a === 'sn_sp') { songGo(S.sg - 1); refresh(); return; }
     if (a === 'sn_sn') { songGo(S.sg + 1); refresh(); return; }
     if (a === 'sn_sg') { goScene(SG[S.sg], +b, true); refresh(); return; }
+    if (a === 'sn_ci') { S.ci = +b; perfDraw(); return; }
     if (a === 'sn_pfx') { SN.perf = false; perfDraw(); return; }
     if (a === 'sn_pn') { patStep(1); return; }
     if (a === 'sn_pp') { patStep(-1); return; }

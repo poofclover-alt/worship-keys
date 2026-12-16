@@ -250,7 +250,7 @@ return `<div class="card"><div class="row">${SG.map((s,i)=>`<button class="${i==
 <div class="mut">Type the chords in the original key, with spaces between them.</div>
 <div class="mut" style="margin-top:8px">You will play:</div><div id="sp" style="font-size:20px;font-weight:700">${esc(CH(g.ch).map(c=>tp(c,shf(g),g.k)).join('   '))}</div></div>
 ${window.snScenes?window.snScenes(g):''}
-<div class="row"><button class="on" data-a="sstage" style="flex:1">▶ Stage mode</button><button data-a="sload">Load key + tempo</button><button data-a="sprac">Practice this</button></div>
+<div class="row"><button class="on" data-a="sstage" style="flex:1">▶ Play this song</button><button data-a="sload">Load key + tempo</button><button data-a="sprac">Practice this</button></div>
 <div class="row" style="justify-content:space-between"><span class="row"><button data-a="sup" aria-label="Move song up">↑ Move up</button><button data-a="sdn" aria-label="Move song down">↓ Move down</button></span><button data-a="sdel">Delete song</button></div>`}
 let WL=null;async function wl(){try{WL=await navigator.wakeLock.request('screen')}catch(x){}}
 function stage(on){$('stage').hidden=!on;if(on){wl();draw()}else{try{WL&&WL.release()}catch(x){}WL=null}}
@@ -273,7 +273,7 @@ else if(a=='sadd'){SG.push({t:'New song',o:S.key,k:S.key,bpm:80,ch:''});S.si=SG.
 else if(a=='sdel'){if(SG.length>1){SG.splice(S.si,1);S.si=0;sv()}}
 else if(a=='sup'&&S.si>0){[SG[S.si-1],SG[S.si]]=[SG[S.si],SG[S.si-1]];S.si--;sv()}
 else if(a=='sdn'&&S.si<SG.length-1){[SG[S.si+1],SG[S.si]]=[SG[S.si],SG[S.si+1]];S.si++;sv()}
-else if(a=='sstage'){S.sg=S.si;S.ci=0;useSong(SG[S.si]);stage(1);return}
+else if(a=='sstage'){if(window.snPerfSong){window.snPerfSong(S.si)}else{S.sg=S.si;S.ci=0;useSong(SG[S.si]);stage(1)}return}
 else if(a=='sx'){stage(0);return}
 else if(a=='snx'){nx();return}else if(a=='spv'){pv2();return}
 else if(a=='sprac'){const g=SG[S.si];S.key=g.k;S.prog=CH(g.ch).map(c=>{const mm=tp(c,shf(g),g.k).match(/^([A-G][b#]?)([^\/]*)/);return mm&&PC[mm[1]]!=null?{off:(PC[mm[1]]-g.k+12)%12,type:ql(mm[2])}:null}).filter(Boolean);S.step=0;S.tab='prog';S.pk=S.key;if(g.bpm)S.bpm=Math.min(200,Math.max(40,+g.bpm||S.bpm));padKey()}
