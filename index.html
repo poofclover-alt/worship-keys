@@ -173,10 +173,14 @@ function startT(){ac();bus();beat=0;cnt=S.cin?1:0;nt=AC.currentTime+.1;S.playing
 function stopT(){clearInterval(tm);S.playing=false;wlock();ui()}
 // ---------- pad
 let pad=null,PB,PP,CB,CP,PW=null,FT=0,TP=[];
+/* light reverb: 4 feedback delays (left/right), far cheaper for a phone than a long convolution */
+function lightVerb(a){const inp=a.createGain(),out=a.createChannelMerger(2),pre=a.createBiquadFilter();pre.type='lowpass';pre.frequency.value=5000;inp.connect(pre);
+[[.0297,0],[.0371,1],[.0411,0],[.0437,1]].forEach(([dt,ch])=>{const d=a.createDelay(.1),fb=a.createGain(),lp=a.createBiquadFilter(),o=a.createGain();d.delayTime.value=dt;fb.gain.value=.8;lp.type='lowpass';lp.frequency.value=2800;lp.Q.value=-3;o.gain.value=.35;pre.connect(d);d.connect(lp);lp.connect(fb);fb.connect(d);lp.connect(o);o.connect(out,0,ch)});
+inp.connect=inp.connect.bind(inp);return{connect:(n)=>out.connect(n),inp,isLight:1,_in:inp,set buffer(v){}}}
 function bus(){const a=ac();if(PB)return;const cp=a.createDynamicsCompressor();cp.threshold.value=-12;cp.ratio.value=3;cp.connect(MG);
 PB=a.createGain();PB.gain.value=S.pv;PP=a.createStereoPanner();
-const rv=a.createConvolver(),n=a.sampleRate*4.5|0,bf=a.createBuffer(2,n,a.sampleRate);for(let c=0;c<2;c++){const d=bf.getChannelData(c);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,3)}rv.buffer=bf;
-const w=a.createGain(),dr=a.createGain();w.gain.value=.6;dr.gain.value=.55;PB.connect(dr);PB.connect(rv);rv.connect(w);dr.connect(PP);w.connect(PP);PP.connect(cp);
+const rv=lightVerb(a);
+const w=a.createGain(),dr=a.createGain();w.gain.value=.6;dr.gain.value=.55;PB.connect(dr);PB.connect(rv.inp);rv.connect(w);dr.connect(PP);w.connect(PP);PP.connect(cp);
 CB=a.createGain();CB.gain.value=S.cv;CP=a.createStereoPanner();CB.connect(CP);CP.connect(MG);pan()}
 function pan(){if(window.sndPan)window.sndPan();if(!PB)return;const t=AC.currentTime;PP.pan.setTargetAtTime(S.lr?1:0,t,.05);CP.pan.setTargetAtTime(S.lr?-1:0,t,.05)}
 const CUT=s=>s=='shimmer'?2000+S.pb*5000:s=='choir'?1100+S.pb*2600:450+S.pb*2300;
